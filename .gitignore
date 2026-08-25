@@ -1,0 +1,49 @@
+# Packages & Build artifacts
+**/build/
+**/.dart_tool/
+**/.pub-cache/
+**/.pub/
+**/.flutter-plugins
+**/.flutter-plugins-dependencies
+
+# Android / iOS binaries and build outputs
+*.apk
+*.aab
+*.dex
+*.class
+**/android/app/debug/
+**/android/app/profile/
+**/android/app/release/
+**/android/build/
+**/android/.gradle/
+**/ios/Pods/
+**/ios/.symlinks/
+**/ios/Flutter/Flutter.framework
+**/ios/Flutter/Flutter.podspec
+
+# Archives & Backups
+*.zip
+*.tar
+*.tar.gz
+*.7z
+*.rar
+
+# Logs & Dumps
+*.log
+debug_logcat.txt
+scratch/
+
+# Root level temporary screenshots / captures
+/*.png
+/*.jpg
+/*.jpeg
+/*.xml
+
+# IDE & Editor files
+.idea/
+.vscode/
+*.iml
+*.ipr
+*.iws
+.DS_Store
+.history
