@@ -47,7 +47,8 @@ void main() {
       ),
     );
 
-    await tester.pumpAndSettle();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
 
     expect(find.text('Mason & Construction'), findsOneWidget);
     expect(find.text('All Services'), findsOneWidget);

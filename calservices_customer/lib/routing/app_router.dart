@@ -7,9 +7,12 @@ import '../features/addresses/domain/address_models.dart';
 import '../features/addresses/presentation/screens/add_edit_address_screen.dart';
 import '../features/addresses/presentation/screens/address_list_screen.dart';
 import '../features/auth/domain/auth_models.dart';
+import '../features/auth/presentation/screens/location_access_screen.dart';
+import '../features/auth/presentation/screens/onboarding_screen.dart';
 import '../features/auth/presentation/screens/otp_verify_screen.dart';
 import '../features/auth/presentation/screens/phone_auth_screen.dart';
 import '../features/auth/presentation/screens/profile_completion_screen.dart';
+import '../features/auth/presentation/screens/splash_screen.dart';
 import '../features/booking/domain/booking_models.dart';
 import '../features/booking/presentation/screens/booking_detail_screen.dart';
 import '../features/booking/presentation/screens/booking_success_screen.dart';
@@ -17,6 +20,7 @@ import '../features/booking/presentation/screens/checkout_screen.dart';
 import '../features/booking/presentation/screens/grocery_cart_screen.dart';
 import '../features/booking/presentation/screens/my_bookings_screen.dart';
 import '../features/catalog/domain/catalog_models.dart';
+import '../features/catalog/presentation/screens/all_services_screen.dart';
 import '../features/catalog/presentation/screens/category_detail_screen.dart';
 import '../features/catalog/presentation/screens/search_screen.dart';
 import '../features/catalog/presentation/screens/service_detail_screen.dart';
@@ -31,7 +35,11 @@ import '../shared/widgets/app_shell.dart';
 
 // ── Route path constants ────────────────────────────────────────────────────
 abstract final class AppRoutes {
+  static const String splash = '/splash';
+  static const String onboarding = '/onboarding';
+  static const String locationAccess = '/location-access';
   static const String home = '/';
+  static const String categories = '/categories';
   static const String search = '/search';
   static const String categoryDetail = '/categories/:slug';
   static const String serviceDetail = '/services/:slug';
@@ -57,10 +65,36 @@ abstract final class AppRoutes {
 // ── Router provider ─────────────────────────────────────────────────────────
 final appRouterProvider = Provider<GoRouter>((ref) {
   return GoRouter(
-    initialLocation: AppRoutes.home,
+    // The splash route (SplashScreen) renders the SEVO brand image first on
+    // every cold start, then hands off to Home itself after a fixed delay —
+    // see splash_screen.dart.
+    initialLocation: AppRoutes.splash,
     debugLogDiagnostics: kDebugMode,
     routes: [
-      // ── App shell (bottom nav) ─────────────────────────────────────────────
+      // ── Onboarding / Welcome routes (no bottom nav — pre-shell) ───────────
+      GoRoute(
+        path: AppRoutes.splash,
+        name: 'splash',
+        builder: (context, state) => const SplashScreen(),
+      ),
+      GoRoute(
+        path: AppRoutes.onboarding,
+        name: 'onboarding',
+        builder: (context, state) => const OnboardingScreen(),
+      ),
+      GoRoute(
+        path: AppRoutes.locationAccess,
+        name: 'location-access',
+        builder: (context, state) => const LocationAccessScreen(),
+      ),
+
+      // ── App shell (persistent bottom nav) ─────────────────────────────────
+      // Every screen the customer browses day-to-day — catalog, checkout,
+      // addresses, booking detail — lives under this single ShellRoute so
+      // the bottom tab bar (Home/Bookings/Cart/Support/Profile) never
+      // disappears while navigating deeper than one level. Only the
+      // pre-auth flow (splash/onboarding/login) and tokenized deep links
+      // that can be opened without ever seeing app chrome stay outside it.
       ShellRoute(
         builder: (context, state, child) => AppShell(child: child),
         routes: [
@@ -89,68 +123,126 @@ final appRouterProvider = Provider<GoRouter>((ref) {
             name: 'profile',
             builder: (context, state) => const ProfileScreen(),
           ),
+
+          // ── Catalog routes ────────────────────────────────────────────────
+          GoRoute(
+            path: AppRoutes.search,
+            name: 'search',
+            builder: (context, state) => const SearchScreen(),
+          ),
+          GoRoute(
+            path: AppRoutes.categories,
+            name: 'all-services',
+            builder: (context, state) => const AllServicesScreen(),
+          ),
+          GoRoute(
+            path: AppRoutes.categoryDetail,
+            name: 'category-detail',
+            builder: (context, state) {
+              final slug = state.pathParameters['slug'] ?? '';
+              final extra = state.extra;
+              return CategoryDetailScreen(
+                categorySlug: slug,
+                initialCategory: extra is Category ? extra : null,
+              );
+            },
+          ),
+          GoRoute(
+            path: AppRoutes.serviceDetail,
+            name: 'service-detail',
+            builder: (context, state) {
+              final slug = state.pathParameters['slug'] ?? '';
+              final extra = state.extra;
+              debugPrint(
+                  '[AppRouter] Navigating to serviceDetail with slug: "$slug", extra: ${extra.runtimeType}');
+              return ServiceDetailScreen(
+                serviceSlug: slug,
+                initialService: extra is ServiceItem ? extra : null,
+              );
+            },
+          ),
+
+          // ── Address routes ────────────────────────────────────────────────
+          GoRoute(
+            path: AppRoutes.addresses,
+            name: 'addresses',
+            builder: (context, state) {
+              final selectMode = state.uri.queryParameters['select'] == 'true';
+              return AddressListScreen(isSelectionMode: selectMode);
+            },
+          ),
+          GoRoute(
+            path: AppRoutes.addAddress,
+            name: 'add-address',
+            builder: (context, state) => const AddEditAddressScreen(),
+          ),
+          GoRoute(
+            path: AppRoutes.editAddress,
+            name: 'edit-address',
+            builder: (context, state) {
+              final extra = state.extra;
+              return AddEditAddressScreen(
+                initialAddress: extra is Address ? extra : null,
+              );
+            },
+          ),
+
+          // ── Checkout ──────────────────────────────────────────────────────
+          GoRoute(
+            path: AppRoutes.bookingCheckout,
+            name: 'checkout',
+            builder: (context, state) {
+              final serviceSlug = state.uri.queryParameters['service'];
+              final extra = state.extra;
+              return CheckoutScreen(
+                initialServiceSlug: serviceSlug,
+                initialService: extra is ServiceItem ? extra : null,
+              );
+            },
+          ),
+          GoRoute(
+            path: AppRoutes.bookingSuccess,
+            name: 'booking-success',
+            builder: (context, state) {
+              final idString = state.pathParameters['id'] ?? '0';
+              final id = int.tryParse(idString) ?? 0;
+              final extra = state.extra;
+              return BookingSuccessScreen(
+                bookingId: id,
+                initialBooking: extra is Booking ? extra : null,
+              );
+            },
+          ),
+          GoRoute(
+            path: AppRoutes.bookingDetail,
+            name: 'booking-detail',
+            builder: (context, state) {
+              final idString = state.pathParameters['id'] ?? '0';
+              final id = int.tryParse(idString) ?? 0;
+              final extra = state.extra;
+              return BookingDetailScreen(
+                bookingId: id,
+                initialBooking: extra is Booking ? extra : null,
+              );
+            },
+          ),
+          GoRoute(
+            path: AppRoutes.payment,
+            name: 'payment',
+            builder: (context, state) {
+              final bookingIdString = state.uri.queryParameters['booking'] ?? '0';
+              final bookingId = int.tryParse(bookingIdString) ?? 0;
+              final type = state.uri.queryParameters['type'] ?? 'advance';
+              return PaymentScreen(
+                bookingId: bookingId,
+                paymentType: type,
+              );
+            },
+          ),
         ],
       ),
 
-      // ── Catalog routes ─────────────────────────────────────────────────────
-      GoRoute(
-        path: AppRoutes.search,
-        name: 'search',
-        builder: (context, state) => const SearchScreen(),
-      ),
-      GoRoute(
-        path: AppRoutes.categoryDetail,
-        name: 'category-detail',
-        builder: (context, state) {
-          final slug = state.pathParameters['slug'] ?? '';
-          final extra = state.extra;
-          return CategoryDetailScreen(
-            categorySlug: slug,
-            initialCategory: extra is Category ? extra : null,
-          );
-        },
-      ),
-      GoRoute(
-        path: AppRoutes.serviceDetail,
-        name: 'service-detail',
-        builder: (context, state) {
-          final slug = state.pathParameters['slug'] ?? '';
-          final extra = state.extra;
-          debugPrint(
-              '[AppRouter] Navigating to serviceDetail with slug: "$slug", extra: ${extra.runtimeType}');
-          return ServiceDetailScreen(
-            serviceSlug: slug,
-            initialService: extra is ServiceItem ? extra : null,
-          );
-        },
-      ),
-
-      // ── Address routes ─────────────────────────────────────────────────────
-      GoRoute(
-        path: AppRoutes.addresses,
-        name: 'addresses',
-        builder: (context, state) {
-          final selectMode = state.uri.queryParameters['select'] == 'true';
-          return AddressListScreen(isSelectionMode: selectMode);
-        },
-      ),
-      GoRoute(
-        path: AppRoutes.addAddress,
-        name: 'add-address',
-        builder: (context, state) => const AddEditAddressScreen(),
-      ),
-      GoRoute(
-        path: AppRoutes.editAddress,
-        name: 'edit-address',
-        builder: (context, state) {
-          final extra = state.extra;
-          return AddEditAddressScreen(
-            initialAddress: extra is Address ? extra : null,
-          );
-        },
-      ),
-
-      // ── Auth flow ──────────────────────────────────────────────────────────
+      // ── Auth flow (no bottom nav — pre-authentication) ────────────────────
       GoRoute(
         path: AppRoutes.login,
         name: 'login',
@@ -189,65 +281,17 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         ],
       ),
 
-      // ── Checkout ──────────────────────────────────────────────────────────
-      GoRoute(
-        path: AppRoutes.bookingCheckout,
-        name: 'checkout',
-        builder: (context, state) {
-          final serviceSlug = state.uri.queryParameters['service'];
-          final extra = state.extra;
-          return CheckoutScreen(
-            initialServiceSlug: serviceSlug,
-            initialService: extra is ServiceItem ? extra : null,
-          );
-        },
-      ),
-      GoRoute(
-        path: AppRoutes.bookingSuccess,
-        name: 'booking-success',
-        builder: (context, state) {
-          final idString = state.pathParameters['id'] ?? '0';
-          final id = int.tryParse(idString) ?? 0;
-          final extra = state.extra;
-          return BookingSuccessScreen(
-            bookingId: id,
-            initialBooking: extra is Booking ? extra : null,
-          );
-        },
-      ),
-      GoRoute(
-        path: AppRoutes.bookingDetail,
-        name: 'booking-detail',
-        builder: (context, state) {
-          final idString = state.pathParameters['id'] ?? '0';
-          final id = int.tryParse(idString) ?? 0;
-          final extra = state.extra;
-          return BookingDetailScreen(
-            bookingId: id,
-            initialBooking: extra is Booking ? extra : null,
-          );
-        },
-      ),
-      GoRoute(
-        path: AppRoutes.payment,
-        name: 'payment',
-        builder: (context, state) {
-          final bookingIdString = state.uri.queryParameters['booking'] ?? '0';
-          final bookingId = int.tryParse(bookingIdString) ?? 0;
-          final type = state.uri.queryParameters['type'] ?? 'advance';
-          return PaymentScreen(
-            bookingId: bookingId,
-            paymentType: type,
-          );
-        },
-      ),
-
-      // ── Deep links (tokenized, no auth wall) ──────────────────────────────
+      // ── Deep links (tokenized, no auth wall, no bottom nav) ───────────────
       GoRoute(
         path: AppRoutes.liveTracking,
         name: 'live-tracking',
         builder: (context, state) => LiveTrackingScreen(
           identifier: state.pathParameters['identifier'] ?? '',
+          // Present when navigated from booking detail / my bookings — lets
+          // the tracking screen show the real assigned technician and
+          // service address instead of relying only on the live-location
+          // feed for that data (see live_tracking_screen.dart).
+          booking: state.extra is Booking ? state.extra as Booking : null,
         ),
       ),
       GoRoute(

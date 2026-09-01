@@ -227,6 +227,7 @@ void main() {
         addressId: 107,
         scheduledDate: '2026-08-25',
         scheduledTimeSlot: '10:00 AM - 12:00 PM',
+        totalAmount: Decimal.parse('74.00'),
         customerName: 'Audit Tester',
         contactPhone: '9876543210',
       );

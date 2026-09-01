@@ -23,17 +23,13 @@ class FeedbackRepository {
           token,
         ),
       );
-    } on Object catch (_) {
-      // Fallback for resilient token preview
-      return Success(
-        FeedbackData(
-          token: token,
-          bookingId: 1,
-          requestId: 'REQ-$token',
-          serviceTitle: 'CalServices Home Service',
-          technicianName: 'CalServices Verified Professional',
-        ),
-      );
+    } on Exception catch (e) {
+      // Fixed 2026-08-27: this previously returned a fabricated Success()
+      // with fake service/technician names whenever the API call failed —
+      // masking real errors (invalid/expired token, network failure, server
+      // down) behind a plausible-looking fake screen. Never invent booking
+      // data; surface the real failure so the UI can show an error state.
+      return Failure(_toError(e));
     }
   }
 

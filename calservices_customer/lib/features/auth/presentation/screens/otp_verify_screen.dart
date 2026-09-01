@@ -10,7 +10,8 @@ import '../../../../shared/theme/app_colors.dart';
 import '../../../booking/domain/cart_notifier.dart';
 import '../../domain/auth_notifier.dart';
 
-/// Screen for entering 6-digit OTP code with countdown timer and resend capability.
+/// Screen 5: OTP Verification
+/// 6 individual rounded digit boxes with countdown timer and navy Verify CTA matching reference screen 5.
 class OtpVerifyScreen extends ConsumerStatefulWidget {
   const OtpVerifyScreen({
     super.key,
@@ -21,7 +22,6 @@ class OtpVerifyScreen extends ConsumerStatefulWidget {
 
   final String identifier;
   final String channel;
-  /// Seconds before the user can request a new OTP — from backend's resend_after_seconds.
   final int resendAfterSeconds;
 
   @override
@@ -29,7 +29,10 @@ class OtpVerifyScreen extends ConsumerStatefulWidget {
 }
 
 class _OtpVerifyScreenState extends ConsumerState<OtpVerifyScreen> {
-  final _otpController = TextEditingController();
+  final List<TextEditingController> _digitControllers =
+      List.generate(6, (_) => TextEditingController());
+  final List<FocusNode> _focusNodes = List.generate(6, (_) => FocusNode());
+
   bool _isLoading = false;
   int _secondsRemaining = 30;
   Timer? _timer;
@@ -52,19 +55,34 @@ class _OtpVerifyScreenState extends ConsumerState<OtpVerifyScreen> {
     });
   }
 
+  String _formatTimer(int totalSeconds) {
+    final minutes = (totalSeconds ~/ 60).toString().padLeft(2, '0');
+    final seconds = (totalSeconds % 60).toString().padLeft(2, '0');
+    return '$minutes:$seconds';
+  }
+
+  String _getOtpCode() {
+    return _digitControllers.map((c) => c.text.trim()).join();
+  }
+
   @override
   void dispose() {
     _timer?.cancel();
-    _otpController.dispose();
+    for (final c in _digitControllers) {
+      c.dispose();
+    }
+    for (final f in _focusNodes) {
+      f.dispose();
+    }
     super.dispose();
   }
 
   Future<void> _handleVerify() async {
-    final otp = _otpController.text.trim();
+    final otp = _getOtpCode();
     if (otp.length != 6) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('Please enter the 6-digit OTP code'),
+          content: Text('Please enter all 6 digits of the OTP code'),
           backgroundColor: AppColors.warning,
         ),
       );
@@ -96,10 +114,7 @@ class _OtpVerifyScreenState extends ConsumerState<OtpVerifyScreen> {
       } else {
         final pendingAction = ref.read(pendingActionProvider);
         if (pendingAction != null) {
-          // Clear pending action
           ref.read(pendingActionProvider.notifier).clear();
-
-          // Execute cart addition
           ref.read(cartProvider.notifier).addService(
                 pendingAction.service,
                 quantity: pendingAction.quantity,
@@ -107,10 +122,8 @@ class _OtpVerifyScreenState extends ConsumerState<OtpVerifyScreen> {
               );
 
           if (pendingAction.actionType == PendingCartActionType.buy) {
-            // Immediate Buy -> open cart
             context.go(AppRoutes.cart);
           } else {
-            // Add to Cart -> show confirmation and return to grocery/catalog screen
             final messenger = ScaffoldMessenger.maybeOf(context);
             if (messenger != null) {
               messenger.clearSnackBars();
@@ -123,14 +136,9 @@ class _OtpVerifyScreenState extends ConsumerState<OtpVerifyScreen> {
                       fontSize: 12,
                     ),
                   ),
-                  backgroundColor: const Color(0xFF0F766E),
+                  backgroundColor: AppColors.primary,
                   duration: const Duration(milliseconds: 1400),
                   behavior: SnackBarBehavior.floating,
-                  margin: const EdgeInsets.only(
-                    bottom: 80,
-                    left: 16,
-                    right: 16,
-                  ),
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(10),
                   ),
@@ -168,7 +176,8 @@ class _OtpVerifyScreenState extends ConsumerState<OtpVerifyScreen> {
 
     if (result.error != null) {
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(result.error!), backgroundColor: AppColors.error),
+        SnackBar(
+            content: Text(result.error!), backgroundColor: AppColors.error),
       );
     } else {
       _startCountdown();
@@ -183,107 +192,204 @@ class _OtpVerifyScreenState extends ConsumerState<OtpVerifyScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
+    final displayPhone = (widget.channel == 'phone' || widget.channel == 'sms')
+        ? '+91 ${widget.identifier}'
+        : widget.identifier;
 
     return Scaffold(
-      backgroundColor: AppColors.background,
+      backgroundColor: Colors.white,
       appBar: AppBar(
-        title: const Text('Verify Code'),
+        backgroundColor: Colors.white,
+        elevation: 0,
+        leading: IconButton(
+          icon: const Icon(Icons.arrow_back_rounded, color: AppColors.navy),
+          onPressed: () => context.go(AppRoutes.login),
+        ),
       ),
       body: SafeArea(
         child: SingleChildScrollView(
-          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
+          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const SizedBox(height: 16),
-              Text('Enter verification code', style: theme.textTheme.headlineMedium),
+              const SizedBox(height: 12),
+
+              // ── Title & Subtitle ──
+              const Text(
+                'Verify your number',
+                style: TextStyle(
+                  fontSize: 24,
+                  fontWeight: FontWeight.w800,
+                  color: AppColors.navy,
+                  letterSpacing: -0.3,
+                ),
+              ),
               const SizedBox(height: 8),
               RichText(
                 text: TextSpan(
-                  style: theme.textTheme.bodyMedium,
+                  style: const TextStyle(
+                    fontSize: 14,
+                    color: AppColors.textSecondary,
+                    height: 1.4,
+                  ),
                   children: [
-                    const TextSpan(text: 'Sent to '),
+                    const TextSpan(text: 'Enter the 6-digit code sent to\n'),
                     TextSpan(
-                      text: (widget.channel == 'phone' || widget.channel == 'sms')
-                          ? '+91 ${widget.identifier}'
-                          : widget.identifier,
-                      style: const TextStyle(fontWeight: FontWeight.bold, color: AppColors.textPrimary),
-                    ),
-                    const TextSpan(text: ' via '),
-                    TextSpan(
-                      text: (widget.channel == 'phone' || widget.channel == 'sms') ? 'SMS' : 'EMAIL',
-                      style: const TextStyle(fontWeight: FontWeight.bold, color: AppColors.primary),
+                      text: displayPhone,
+                      style: const TextStyle(
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.navy,
+                      ),
                     ),
                   ],
                 ),
               ),
-              const SizedBox(height: 32),
 
-              // OTP text field
-              TextFormField(
-                controller: _otpController,
-                keyboardType: TextInputType.number,
-                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                maxLength: 6,
-                autofocus: true,
-                textAlign: TextAlign.center,
-                style: const TextStyle(
-                  fontSize: 28,
-                  fontWeight: FontWeight.bold,
-                  letterSpacing: 12,
-                ),
-                decoration: const InputDecoration(
-                  labelText: '6-digit OTP',
-                  hintText: '------',
-                  counterText: '',
-                ),
-                onChanged: (val) {
-                  if (val.trim().length == 6) {
-                    _handleVerify();
-                  }
-                },
-              ),
+              const SizedBox(height: 36),
 
-              const SizedBox(height: 24),
-
-              // Resend timer row
+              // ── 6 Individual OTP Digit Boxes ──
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Text(
-                    _secondsRemaining > 0
-                        ? 'Resend OTP in ${_secondsRemaining}s'
-                        : "Didn't receive code?",
-                    style: theme.textTheme.bodySmall,
-                  ),
-                  TextButton(
-                    onPressed: _secondsRemaining > 0 || _isLoading ? null : _handleResendOtp,
-                    child: const Text('Resend Code'),
-                  ),
-                ],
+                children: List.generate(6, (index) {
+                  return SizedBox(
+                    width: 46,
+                    height: 54,
+                    child: TextFormField(
+                      controller: _digitControllers[index],
+                      focusNode: _focusNodes[index],
+                      keyboardType: TextInputType.number,
+                      textAlign: TextAlign.center,
+                      autofocus: index == 0,
+                      maxLength: 1,
+                      style: const TextStyle(
+                        fontSize: 22,
+                        fontWeight: FontWeight.w800,
+                        color: AppColors.navy,
+                      ),
+                      inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                      decoration: InputDecoration(
+                        counterText: '',
+                        filled: true,
+                        fillColor: const Color(0xFFF8FAFC),
+                        contentPadding: const EdgeInsets.symmetric(vertical: 12),
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(12),
+                          borderSide:
+                              const BorderSide(color: AppColors.border, width: 1.2),
+                        ),
+                        enabledBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(12),
+                          borderSide:
+                              const BorderSide(color: AppColors.border, width: 1.2),
+                        ),
+                        focusedBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(12),
+                          borderSide:
+                              const BorderSide(color: AppColors.primary, width: 2),
+                        ),
+                      ),
+                      onChanged: (val) {
+                        if (val.isNotEmpty) {
+                          if (index < 5) {
+                            _focusNodes[index + 1].requestFocus();
+                          } else {
+                            _focusNodes[index].unfocus();
+                            _handleVerify();
+                          }
+                        } else if (val.isEmpty && index > 0) {
+                          _focusNodes[index - 1].requestFocus();
+                        }
+                      },
+                    ),
+                  );
+                }),
               ),
 
               const SizedBox(height: 28),
-              FilledButton(
-                onPressed: _isLoading ? null : _handleVerify,
-                child: _isLoading
-                    ? const SizedBox(
-                        height: 20,
-                        width: 20,
-                        child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
-                      )
-                    : const Text('Verify and Proceed'),
+
+              // ── Resend Timer Row ──
+              Center(
+                child: Text(
+                  _secondsRemaining > 0
+                      ? 'Resend OTP in ${_formatTimer(_secondsRemaining)}'
+                      : '',
+                  style: const TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w500,
+                    color: AppColors.textSecondary,
+                  ),
+                ),
+              ),
+
+              const SizedBox(height: 28),
+
+              // ── Navy Primary Verify Button ──
+              SizedBox(
+                width: double.infinity,
+                height: 54,
+                child: ElevatedButton(
+                  onPressed: _isLoading ? null : _handleVerify,
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: AppColors.navy,
+                    foregroundColor: Colors.white,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(16),
+                    ),
+                    elevation: 0,
+                  ),
+                  child: _isLoading
+                      ? const SizedBox(
+                          height: 20,
+                          width: 20,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: Colors.white,
+                          ),
+                        )
+                      : const Text(
+                          'Verify',
+                          style: TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                ),
               ),
 
               const SizedBox(height: 24),
+
+              // ── Didn't receive OTP? Resend ──
               Center(
-                child: TextButton.icon(
-                  onPressed: () => context.go(AppRoutes.login),
-                  icon: const Icon(Icons.arrow_back, size: 16),
-                  label: const Text('Change Number / Email'),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Text(
+                      "Didn't receive OTP? ",
+                      style: TextStyle(
+                        fontSize: 13,
+                        color: AppColors.textSecondary,
+                      ),
+                    ),
+                    GestureDetector(
+                      onTap: _secondsRemaining > 0 || _isLoading
+                          ? null
+                          : _handleResendOtp,
+                      child: Text(
+                        'Resend',
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w700,
+                          color: _secondsRemaining > 0
+                              ? AppColors.textHint
+                              : AppColors.primary,
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
               ),
+
+              const SizedBox(height: 16),
             ],
           ),
         ),

@@ -16,9 +16,13 @@ class MyBookingsScreen extends ConsumerStatefulWidget {
   ConsumerState<MyBookingsScreen> createState() => _MyBookingsScreenState();
 }
 
+/// Which booking category the user has selected to view.
+enum _BookingCategoryFilter { all, services, groceries }
+
 class _MyBookingsScreenState extends ConsumerState<MyBookingsScreen>
     with SingleTickerProviderStateMixin {
   late final TabController _tabController;
+  _BookingCategoryFilter _categoryFilter = _BookingCategoryFilter.all;
 
   @override
   void initState() {
@@ -77,27 +81,120 @@ class _MyBookingsScreenState extends ConsumerState<MyBookingsScreen>
           onRetry: () => ref.refresh(myBookingsProvider(null)),
         ),
         data: (allBookings) {
-          final upcoming = allBookings.where((b) => b.isUpcoming).toList();
-          final history = allBookings.where((b) => !b.isUpcoming).toList();
+          // Services & Groceries are the two things this app sells — a
+          // scheduled/direct-booked service (AC, electrician, plumbing,
+          // cleaning...) versus a grocery-supply order (cart + checkout).
+          // Both land here once checked out/booked; this filter just lets
+          // the customer narrow the list to one or the other. Derived from
+          // real booking data (Booking.isGroceryBooking), never hardcoded.
+          final filteredBookings = switch (_categoryFilter) {
+            _BookingCategoryFilter.all => allBookings,
+            _BookingCategoryFilter.services =>
+              allBookings.where((b) => !b.isGroceryBooking).toList(),
+            _BookingCategoryFilter.groceries =>
+              allBookings.where((b) => b.isGroceryBooking).toList(),
+          };
 
-          return TabBarView(
-            controller: _tabController,
+          final upcoming = filteredBookings.where((b) => b.isUpcoming).toList();
+          final history = filteredBookings.where((b) => !b.isUpcoming).toList();
+
+          return Column(
             children: [
-              _BookingListView(
-                bookings: upcoming,
-                emptyTitle: 'No Active Bookings',
-                emptySubtitle: 'Book a service today and enjoy hassle-free home maintenance.',
-                onRefresh: () => ref.refresh(myBookingsProvider(null).future),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+                child: Row(
+                  children: [
+                    _CategoryFilterChip(
+                      label: 'All',
+                      selected: _categoryFilter == _BookingCategoryFilter.all,
+                      color: AppColors.navy,
+                      onTap: () => setState(
+                          () => _categoryFilter = _BookingCategoryFilter.all),
+                    ),
+                    const SizedBox(width: 8),
+                    _CategoryFilterChip(
+                      label: 'Services',
+                      selected:
+                          _categoryFilter == _BookingCategoryFilter.services,
+                      color: AppColors.serviceBlue,
+                      onTap: () => setState(() =>
+                          _categoryFilter = _BookingCategoryFilter.services),
+                    ),
+                    const SizedBox(width: 8),
+                    _CategoryFilterChip(
+                      label: 'Groceries',
+                      selected:
+                          _categoryFilter == _BookingCategoryFilter.groceries,
+                      color: AppColors.groceryGreen,
+                      onTap: () => setState(() =>
+                          _categoryFilter = _BookingCategoryFilter.groceries),
+                    ),
+                  ],
+                ),
               ),
-              _BookingListView(
-                bookings: history,
-                emptyTitle: 'No Past Bookings',
-                emptySubtitle: 'Your completed or cancelled bookings will appear here.',
-                onRefresh: () => ref.refresh(myBookingsProvider(null).future),
+              Expanded(
+                child: TabBarView(
+                  controller: _tabController,
+                  children: [
+                    _BookingListView(
+                      bookings: upcoming,
+                      emptyTitle: 'No Active Bookings',
+                      emptySubtitle: 'Book a service today and enjoy hassle-free home maintenance.',
+                      onRefresh: () => ref.refresh(myBookingsProvider(null).future),
+                    ),
+                    _BookingListView(
+                      bookings: history,
+                      emptyTitle: 'No Past Bookings',
+                      emptySubtitle: 'Your completed or cancelled bookings will appear here.',
+                      onRefresh: () => ref.refresh(myBookingsProvider(null).future),
+                    ),
+                  ],
+                ),
               ),
             ],
           );
         },
+      ),
+    );
+  }
+}
+
+class _CategoryFilterChip extends StatelessWidget {
+  const _CategoryFilterChip({
+    required this.label,
+    required this.selected,
+    required this.onTap,
+    this.color = AppColors.primary,
+  });
+
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTap: onTap,
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 150),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+        decoration: BoxDecoration(
+          color: selected ? color : Colors.white,
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(
+            color: selected ? color : AppColors.border,
+            width: 1,
+          ),
+        ),
+        child: Text(
+          label,
+          style: TextStyle(
+            fontSize: 12.5,
+            fontWeight: FontWeight.w700,
+            color: selected ? Colors.white : AppColors.textSecondary,
+          ),
+        ),
       ),
     );
   }
@@ -155,11 +252,18 @@ class _BookingCard extends StatelessWidget {
         ? booking.items.map((i) => i.service.title).join(', ')
         : 'Home Service';
 
+    // Blue = service booking, Green = grocery — same flow-accent rule
+    // applied on the catalog/checkout side, so a booking's card border
+    // and tag agree with how it looked when the customer placed it.
+    final flowAccent = booking.isGroceryBooking
+        ? AppColors.groceryGreen
+        : AppColors.serviceBlue;
+
     return Card(
       elevation: 1,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(16),
-        side: const BorderSide(color: AppColors.border, width: 0.5),
+        side: BorderSide(color: flowAccent.withValues(alpha: 0.35), width: 1),
       ),
       child: InkWell(
         borderRadius: BorderRadius.circular(16),
@@ -169,16 +273,44 @@ class _BookingCard extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              // Header: Request ID & Status Chip
+              // Header: Request ID, Flow tag & Status Chip
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Text(
-                    booking.requestId,
-                    style: const TextStyle(
-                      fontWeight: FontWeight.bold,
-                      fontSize: 14,
-                      color: AppColors.primary,
+                  Expanded(
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Flexible(
+                          child: Text(
+                            booking.requestId,
+                            style: TextStyle(
+                              fontWeight: FontWeight.bold,
+                              fontSize: 14,
+                              color: flowAccent,
+                            ),
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 6, vertical: 2),
+                          decoration: BoxDecoration(
+                            color: flowAccent.withValues(alpha: 0.12),
+                            borderRadius: BorderRadius.circular(4),
+                          ),
+                          child: Text(
+                            booking.isGroceryBooking ? 'GROCERY' : 'SERVICE',
+                            style: TextStyle(
+                              fontSize: 9,
+                              fontWeight: FontWeight.w800,
+                              color: flowAccent,
+                              letterSpacing: 0.3,
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
                   ),
                   BookingStatusChip(status: booking.status),
@@ -257,7 +389,7 @@ class _BookingCard extends StatelessWidget {
                         OutlinedButton.icon(
                           onPressed: () {
                             final identifier = booking.trackingIdentifier ?? '${booking.id}';
-                            context.push('/track/$identifier');
+                            context.push('/track/$identifier', extra: booking);
                           },
                           icon: const Icon(Icons.location_on_outlined, size: 14),
                           label: const Text('Track', style: TextStyle(fontSize: 12)),

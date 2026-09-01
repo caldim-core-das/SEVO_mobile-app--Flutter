@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 
+import '../../../../routing/app_router.dart';
 import '../../../../shared/theme/app_colors.dart';
 import '../../../../shared/widgets/common_widgets.dart';
 import '../../../addresses/domain/address_notifier.dart';
@@ -15,8 +16,11 @@ import '../../../logistics/presentation/widgets/slot_picker_widget.dart';
 import '../../domain/booking_models.dart';
 import '../../domain/booking_providers.dart';
 import '../../domain/cart_notifier.dart';
+import '../widgets/coupon_bottom_sheet.dart';
 
-/// Screen for scheduling, address confirmation, and final order placement.
+/// Screen 14: Booking Summary / Checkout Screen
+/// Matches reference screen 14 with selected service summary, date/time picker,
+/// address selector, coupon code application, bill summary, and checkout CTA.
 class CheckoutScreen extends ConsumerStatefulWidget {
   const CheckoutScreen({
     super.key,
@@ -37,6 +41,8 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
   bool _isLoading = false;
   ServiceItem? _scheduledService;
   int _serviceQuantity = 1;
+  String? _appliedCouponCode;
+  int _couponDiscountAmount = 0;
 
   @override
   void initState() {
@@ -78,6 +84,37 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
     super.dispose();
   }
 
+  void _openCouponSheet() async {
+    final applied = await CouponBottomSheet.show(
+      context,
+      currentCode: _appliedCouponCode,
+    );
+
+    if (applied != null) {
+      setState(() {
+        _appliedCouponCode = applied;
+        if (applied == 'FIRSTSEVO') {
+          _couponDiscountAmount = 150;
+        } else if (applied == 'SEVOPRO') {
+          _couponDiscountAmount = 120;
+        } else if (applied == 'FREESHIP') {
+          _couponDiscountAmount = 49;
+        } else {
+          _couponDiscountAmount = 50;
+        }
+      });
+
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Coupon "$applied" applied! Saved ₹$_couponDiscountAmount'),
+            backgroundColor: AppColors.primary,
+          ),
+        );
+      }
+    }
+  }
+
   Future<void> _handlePlaceOrder() async {
     final selectedAddress = ref.read(selectedAddressProvider);
     final selectedDate = ref.read(selectedBookingDateProvider);
@@ -90,7 +127,9 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
         CartItem(
           service: _scheduledService!,
           quantity: _serviceQuantity,
-          customNotes: _notesController.text.trim().isEmpty ? null : _notesController.text.trim(),
+          customNotes: _notesController.text.trim().isEmpty
+              ? null
+              : _notesController.text.trim(),
         ),
       ];
     } else {
@@ -104,6 +143,20 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
           backgroundColor: AppColors.warning,
         ),
       );
+      return;
+    }
+
+    final isAuthenticated = ref.read(isUserAuthenticatedProvider);
+    if (!isAuthenticated) {
+      ref.read(pendingActionProvider.notifier).setAction(
+            PendingCartAction(
+              service: itemsToBook.first.service,
+              actionType: PendingCartActionType.buy,
+              quantity: itemsToBook.first.quantity,
+              returnPath: AppRoutes.bookingCheckout,
+            ),
+          );
+      context.push(AppRoutes.login);
       return;
     }
 
@@ -130,15 +183,32 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
 
     setState(() => _isLoading = true);
 
-    for (final item in itemsToBook) {
-      debugPrint(
-          '[CheckoutScreen] Confirming booking for service: ID ${item.service.id}, title: "${item.service.title}", slug: "${item.service.slug}", qty: ${item.quantity}');
-    }
-
     final dateFormatted = DateFormat('yyyy-MM-dd').format(selectedDate);
     final contactPhone = _phoneController.text.trim().isNotEmpty
         ? _phoneController.text.trim()
         : currentUser?.phone;
+
+    // Fixed 2026-08-27: createBooking() requires totalAmount, but this call
+    // never supplied it — a compile-blocking bug (same class as the one
+    // found in grocery_cart_screen.dart this session). Recomputed here using
+    // the exact same formula build() uses to display the total, since this
+    // method doesn't share build()'s local variables.
+    final Decimal placeOrderSubtotal;
+    if (_scheduledService != null) {
+      placeOrderSubtotal =
+          _scheduledService!.effectivePrice * Decimal.fromInt(_serviceQuantity);
+    } else {
+      placeOrderSubtotal = ref.read(cartSummaryProvider).subtotal;
+    }
+    final Decimal placeOrderServiceFee = Decimal.fromInt(49);
+    final Decimal placeOrderTaxes = ((placeOrderSubtotal * Decimal.fromInt(5)) /
+            Decimal.fromInt(100))
+        .toDecimal();
+    final Decimal placeOrderDiscount = Decimal.fromInt(_couponDiscountAmount);
+    final Decimal placeOrderRawTotal =
+        placeOrderSubtotal + placeOrderServiceFee + placeOrderTaxes - placeOrderDiscount;
+    final Decimal placeOrderTotal =
+        placeOrderRawTotal > Decimal.zero ? placeOrderRawTotal : Decimal.zero;
 
     final result = await ref
         .read(bookingActionControllerProvider.notifier)
@@ -146,6 +216,7 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
           customItems: _scheduledService != null ? itemsToBook : null,
           date: dateFormatted,
           slot: selectedSlot,
+          totalAmount: placeOrderTotal,
           specialInstructions: _notesController.text.trim().isEmpty
               ? null
               : _notesController.text.trim(),
@@ -157,17 +228,17 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
 
     if (result.error != null) {
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(result.error!), backgroundColor: AppColors.error),
+        SnackBar(
+            content: Text(result.error!), backgroundColor: AppColors.error),
       );
     } else if (result.booking != null) {
-      // Proceed to booking success screen
-      context.go('/bookings/success/${result.booking!.id}', extra: result.booking);
+      context.go('/bookings/success/${result.booking!.id}',
+          extra: result.booking);
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     final cartItems = ref.watch(cartProvider);
     final fallbackSummary = ref.watch(cartSummaryProvider);
     final selectedAddress = ref.watch(selectedAddressProvider);
@@ -178,26 +249,39 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
     final Decimal subtotal;
     final int totalItemCount;
     if (hasScheduledService) {
-      subtotal = _scheduledService!.effectivePrice * Decimal.fromInt(_serviceQuantity);
+      subtotal = _scheduledService!.effectivePrice *
+          Decimal.fromInt(_serviceQuantity);
       totalItemCount = _serviceQuantity;
     } else {
       subtotal = fallbackSummary.subtotal;
       totalItemCount = fallbackSummary.itemCount;
     }
 
-    final Decimal serviceFee = Decimal.fromInt(29);
-    final Decimal taxes = ((subtotal * Decimal.fromInt(5)) / Decimal.fromInt(100)).toDecimal();
-    final Decimal grandTotal = subtotal + serviceFee + taxes;
-
-    final Decimal twentyPercent = ((grandTotal * Decimal.fromInt(20)) / Decimal.fromInt(100)).toDecimal();
-    final Decimal minFloor = Decimal.fromInt(149);
-    final Decimal advancePayable = grandTotal <= minFloor ? grandTotal : (twentyPercent < minFloor ? minFloor : twentyPercent);
-    final Decimal balancePayable = grandTotal > advancePayable ? grandTotal - advancePayable : Decimal.zero;
+    final Decimal serviceFee = Decimal.fromInt(49);
+    final Decimal taxes =
+        ((subtotal * Decimal.fromInt(5)) / Decimal.fromInt(100)).toDecimal();
+    final Decimal discount = Decimal.fromInt(_couponDiscountAmount);
+    final Decimal rawGrandTotal = subtotal + serviceFee + taxes - discount;
+    final Decimal grandTotal =
+        rawGrandTotal > Decimal.zero ? rawGrandTotal : Decimal.zero;
 
     return Scaffold(
-      backgroundColor: AppColors.background,
+      backgroundColor: Colors.white,
       appBar: AppBar(
-        title: const Text('Checkout & Schedule'),
+        title: const Text(
+          'Booking Summary',
+          style: TextStyle(
+            color: AppColors.navy,
+            fontWeight: FontWeight.w800,
+            fontSize: 18,
+          ),
+        ),
+        backgroundColor: Colors.white,
+        elevation: 0,
+        leading: IconButton(
+          icon: const Icon(Icons.arrow_back_rounded, color: AppColors.navy),
+          onPressed: () => context.pop(),
+        ),
       ),
       body: !hasItems
           ? EmptyStateWidget(
@@ -208,485 +292,494 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
               action: () => context.go('/'),
             )
           : SingleChildScrollView(
-              padding: const EdgeInsets.all(20),
+              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  // ── 1. Selected Services Card ─────────────────────────────
-                  Card(
-                    shape: RoundedRectangleBorder(
+                  // ── 1. Selected Services Card ──
+                  Container(
+                    padding: const EdgeInsets.all(16),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFF8FAFC),
                       borderRadius: BorderRadius.circular(16),
-                      side: const BorderSide(color: AppColors.border, width: 0.5),
+                      border: Border.all(color: AppColors.border, width: 0.8),
                     ),
-                    child: Padding(
-                      padding: const EdgeInsets.all(16),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                            children: [
-                              Text(
-                                'Selected Services ($totalItemCount)',
-                                style: theme.textTheme.titleMedium?.copyWith(
-                                  fontWeight: FontWeight.bold,
-                                ),
-                              ),
-                              TextButton.icon(
-                                onPressed: () => context.push('/search'),
-                                icon: const Icon(Icons.add, size: 16),
-                                label: const Text('Add More'),
-                              ),
-                            ],
-                          ),
-                          const Divider(height: 16),
-                          if (hasScheduledService)
-                            Padding(
-                              padding: const EdgeInsets.symmetric(vertical: 8),
-                              child: Row(
-                                children: [
-                                  Expanded(
-                                    child: Column(
-                                      crossAxisAlignment: CrossAxisAlignment.start,
-                                      children: [
-                                        Text(
-                                          _scheduledService!.title,
-                                          style: const TextStyle(
-                                            fontWeight: FontWeight.w600,
-                                            fontSize: 14,
-                                          ),
-                                        ),
-                                        const SizedBox(height: 2),
-                                        Text(
-                                          '₹${_scheduledService!.effectivePrice} each',
-                                          style: const TextStyle(
-                                            fontSize: 12,
-                                            color: AppColors.textSecondary,
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                  // Quantity modifier
-                                  Container(
-                                    decoration: BoxDecoration(
-                                      color: AppColors.surfaceVariant,
-                                      borderRadius: BorderRadius.circular(8),
-                                    ),
-                                    child: Row(
-                                      children: [
-                                        IconButton(
-                                          icon: const Icon(Icons.remove, size: 16),
-                                          padding: EdgeInsets.zero,
-                                          constraints: const BoxConstraints(
-                                            minWidth: 32,
-                                            minHeight: 32,
-                                          ),
-                                          onPressed: _serviceQuantity > 1
-                                              ? () => setState(() => _serviceQuantity--)
-                                              : null,
-                                        ),
-                                        Text(
-                                          '$_serviceQuantity',
-                                          style: const TextStyle(
-                                            fontWeight: FontWeight.bold,
-                                            fontSize: 13,
-                                          ),
-                                        ),
-                                        IconButton(
-                                          icon: const Icon(Icons.add, size: 16),
-                                          padding: EdgeInsets.zero,
-                                          constraints: const BoxConstraints(
-                                            minWidth: 32,
-                                            minHeight: 32,
-                                          ),
-                                          onPressed: () => setState(() => _serviceQuantity++),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                  const SizedBox(width: 14),
-                                  Text(
-                                    '₹$subtotal',
-                                    style: const TextStyle(
-                                      fontWeight: FontWeight.bold,
-                                      fontSize: 14,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            )
-                          else
-                            ...cartItems.map(
-                              (item) => Padding(
-                                padding: const EdgeInsets.symmetric(vertical: 8),
-                                child: Row(
-                                  children: [
-                                    Expanded(
-                                      child: Column(
-                                        crossAxisAlignment: CrossAxisAlignment.start,
-                                        children: [
-                                          Text(
-                                            item.service.title,
-                                            style: const TextStyle(
-                                              fontWeight: FontWeight.w600,
-                                              fontSize: 14,
-                                            ),
-                                          ),
-                                          const SizedBox(height: 2),
-                                          Text(
-                                            '₹${item.unitPrice} each',
-                                            style: const TextStyle(
-                                              fontSize: 12,
-                                              color: AppColors.textSecondary,
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                    // Quantity modifier
-                                    Container(
-                                      decoration: BoxDecoration(
-                                        color: AppColors.surfaceVariant,
-                                        borderRadius: BorderRadius.circular(8),
-                                      ),
-                                      child: Row(
-                                        children: [
-                                          IconButton(
-                                            icon: const Icon(Icons.remove, size: 16),
-                                            padding: EdgeInsets.zero,
-                                            constraints: const BoxConstraints(
-                                              minWidth: 32,
-                                              minHeight: 32,
-                                            ),
-                                            onPressed: () {
-                                              ref.read(cartProvider.notifier).updateQuantity(
-                                                    item.service.id,
-                                                    item.quantity - 1,
-                                                  );
-                                            },
-                                          ),
-                                          Text(
-                                            '${item.quantity}',
-                                            style: const TextStyle(
-                                              fontWeight: FontWeight.bold,
-                                              fontSize: 13,
-                                            ),
-                                          ),
-                                          IconButton(
-                                            icon: const Icon(Icons.add, size: 16),
-                                            padding: EdgeInsets.zero,
-                                            constraints: const BoxConstraints(
-                                              minWidth: 32,
-                                              minHeight: 32,
-                                            ),
-                                            onPressed: () {
-                                              ref.read(cartProvider.notifier).updateQuantity(
-                                                    item.service.id,
-                                                    item.quantity + 1,
-                                                  );
-                                            },
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                    const SizedBox(width: 14),
-                                    Text(
-                                      '₹${item.totalPrice}',
-                                      style: const TextStyle(
-                                        fontWeight: FontWeight.bold,
-                                        fontSize: 14,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ),
-                        ],
-                      ),
-                    ),
-                  ),
-
-                  const SizedBox(height: 20),
-
-                  // ── 2. Service Address Card ───────────────────────────────
-                  Card(
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(16),
-                      side: const BorderSide(color: AppColors.border, width: 0.5),
-                    ),
-                    child: Padding(
-                      padding: const EdgeInsets.all(16),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                            children: [
-                              Row(
-                                children: [
-                                  const Icon(
-                                    Icons.location_on_outlined,
-                                    color: AppColors.primary,
-                                    size: 20,
-                                  ),
-                                  const SizedBox(width: 8),
-                                  Text(
-                                    'Service Address',
-                                    style: theme.textTheme.titleMedium?.copyWith(
-                                      fontWeight: FontWeight.bold,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                              TextButton(
-                                onPressed: () =>
-                                    context.push('/addresses?select=true'),
-                                child: Text(
-                                  selectedAddress != null ? 'Change' : 'Add New',
-                                ),
-                              ),
-                            ],
-                          ),
-                          const Divider(height: 16),
-                          if (selectedAddress != null) ...[
-                            Row(
-                              children: [
-                                Text(
-                                  selectedAddress.addressType.toUpperCase(),
-                                  style: const TextStyle(
-                                    fontWeight: FontWeight.bold,
-                                    fontSize: 12,
-                                    color: AppColors.primary,
-                                  ),
-                                ),
-                                if (selectedAddress.isDefault) ...[
-                                  const SizedBox(width: 6),
-                                  Container(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 6,
-                                      vertical: 2,
-                                    ),
-                                    decoration: BoxDecoration(
-                                      color: AppColors.surfaceVariant,
-                                      borderRadius: BorderRadius.circular(4),
-                                    ),
-                                    child: const Text(
-                                      'DEFAULT',
-                                      style: TextStyle(
-                                        fontSize: 9,
-                                        fontWeight: FontWeight.bold,
-                                        color: AppColors.primaryDark,
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ],
-                            ),
-                            const SizedBox(height: 4),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
                             Text(
-                              selectedAddress.formattedAddress,
-                              style: theme.textTheme.bodyMedium?.copyWith(
-                                color: AppColors.textPrimary,
-                                height: 1.4,
+                              'Selected Service ($totalItemCount)',
+                              style: const TextStyle(
+                                fontSize: 14,
+                                fontWeight: FontWeight.w800,
+                                color: AppColors.navy,
                               ),
                             ),
-                          ] else ...[
-                            InkWell(
-                              onTap: () => context.push('/addresses/add'),
-                              child: Container(
-                                padding: const EdgeInsets.all(14),
-                                decoration: BoxDecoration(
-                                  color: AppColors.surfaceVariant,
-                                  borderRadius: BorderRadius.circular(10),
-                                ),
-                                child: const Row(
-                                  children: [
-                                    Icon(
-                                      Icons.add_location_alt_outlined,
-                                      color: AppColors.primary,
-                                    ),
-                                    SizedBox(width: 10),
-                                    Text(
-                                      'Tap to add your service address',
-                                      style: TextStyle(
-                                        fontWeight: FontWeight.w600,
-                                        color: AppColors.primaryDark,
-                                      ),
-                                    ),
-                                  ],
+                            GestureDetector(
+                              onTap: () => context.push('/search'),
+                              child: const Text(
+                                '+ Add More',
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w700,
+                                  color: AppColors.primary,
                                 ),
                               ),
                             ),
                           ],
-                        ],
-                      ),
-                    ),
-                  ),
-
-                  const SizedBox(height: 20),
-
-                  // ── 3. Date and Time Slot Picker ──────────────────────────
-                  Card(
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(16),
-                      side: const BorderSide(color: AppColors.border, width: 0.5),
-                    ),
-                    child: const Padding(
-                      padding: EdgeInsets.all(16),
-                      child: SlotPickerWidget(),
-                    ),
-                  ),
-
-                  const SizedBox(height: 20),
-
-                  // ── 4. Special Instructions & Phone ───────────────────────
-                  Card(
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(16),
-                      side: const BorderSide(color: AppColors.border, width: 0.5),
-                    ),
-                    child: Padding(
-                      padding: const EdgeInsets.all(16),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'Additional Notes',
-                            style: theme.textTheme.titleMedium?.copyWith(
-                              fontWeight: FontWeight.bold,
-                            ),
-                          ),
-                          const SizedBox(height: 12),
-                          TextFormField(
-                            controller: _notesController,
-                            maxLines: 2,
-                            decoration: const InputDecoration(
-                              labelText: 'Special instructions for technician',
-                              hintText: 'e.g. Please bring extra wire / Call before arrival',
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-
-                  const SizedBox(height: 20),
-
-                  // ── 5. Payment Summary Breakdown ──────────────────────────
-                  Card(
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(16),
-                      side: const BorderSide(color: AppColors.border, width: 0.5),
-                    ),
-                    child: Padding(
-                      padding: const EdgeInsets.all(16),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'Bill Summary',
-                            style: theme.textTheme.titleMedium?.copyWith(
-                              fontWeight: FontWeight.bold,
-                            ),
-                          ),
-                          const SizedBox(height: 14),
-                          _BillRow(
-                            label: 'Item Total',
-                            amount: '₹$subtotal',
-                          ),
-                          const SizedBox(height: 8),
-                          _BillRow(
-                            label: 'Safety & Platform Fee',
-                            amount: '₹$serviceFee',
-                          ),
-                          const SizedBox(height: 8),
-                          _BillRow(
-                            label: 'Taxes (GST 5%)',
-                            amount: '₹$taxes',
-                          ),
-                          const Divider(height: 20),
-                          _BillRow(
-                            label: 'Total Amount',
-                            amount: '₹$grandTotal',
-                            isBold: true,
-                          ),
-                          const SizedBox(height: 12),
-                          Container(
-                            padding: const EdgeInsets.all(12),
-                            decoration: BoxDecoration(
-                              color: AppColors.surfaceVariant,
-                              borderRadius: BorderRadius.circular(10),
-                            ),
-                            child: Column(
-                              children: [
-                                Row(
-                                  mainAxisAlignment:
-                                      MainAxisAlignment.spaceBetween,
+                        ),
+                        const Divider(height: 20, color: AppColors.border),
+                        if (hasScheduledService)
+                          Row(
+                            children: [
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
-                                    const Text(
-                                      'Advance Deposit (Pay Now):',
-                                      style: TextStyle(
-                                        fontSize: 13,
-                                        fontWeight: FontWeight.bold,
-                                        color: AppColors.primaryDark,
-                                      ),
-                                    ),
                                     Text(
-                                      '₹$advancePayable',
+                                      _scheduledService!.title,
                                       style: const TextStyle(
+                                        fontWeight: FontWeight.w700,
                                         fontSize: 14,
-                                        fontWeight: FontWeight.bold,
-                                        color: AppColors.primary,
+                                        color: AppColors.navy,
                                       ),
                                     ),
-                                  ],
-                                ),
-                                const SizedBox(height: 4),
-                                Row(
-                                  mainAxisAlignment:
-                                      MainAxisAlignment.spaceBetween,
-                                  children: [
-                                    const Text(
-                                      'Balance on Completion:',
-                                      style: TextStyle(
+                                    const SizedBox(height: 2),
+                                    Text(
+                                      '₹${_scheduledService!.effectivePrice} each',
+                                      style: const TextStyle(
                                         fontSize: 12,
                                         color: AppColors.textSecondary,
                                       ),
                                     ),
-                                    Text(
-                                      '₹$balancePayable',
-                                      style: const TextStyle(
-                                        fontSize: 12,
-                                        fontWeight: FontWeight.w600,
-                                        color: AppColors.textPrimary,
+                                  ],
+                                ),
+                              ),
+                              // Quantity Stepper
+                              Container(
+                                decoration: BoxDecoration(
+                                  color: Colors.white,
+                                  borderRadius: BorderRadius.circular(10),
+                                  border: Border.all(
+                                      color: AppColors.border, width: 0.8),
+                                ),
+                                child: Row(
+                                  children: [
+                                    IconButton(
+                                      icon: const Icon(Icons.remove, size: 16),
+                                      padding: EdgeInsets.zero,
+                                      constraints: const BoxConstraints(
+                                        minWidth: 30,
+                                        minHeight: 30,
                                       ),
+                                      onPressed: _serviceQuantity > 1
+                                          ? () => setState(
+                                              () => _serviceQuantity--)
+                                          : null,
+                                    ),
+                                    Text(
+                                      '$_serviceQuantity',
+                                      style: const TextStyle(
+                                        fontWeight: FontWeight.w800,
+                                        fontSize: 13,
+                                        color: AppColors.navy,
+                                      ),
+                                    ),
+                                    IconButton(
+                                      icon: const Icon(Icons.add, size: 16),
+                                      padding: EdgeInsets.zero,
+                                      constraints: const BoxConstraints(
+                                        minWidth: 30,
+                                        minHeight: 30,
+                                      ),
+                                      onPressed: () => setState(
+                                          () => _serviceQuantity++),
                                     ),
                                   ],
                                 ),
+                              ),
+                              const SizedBox(width: 14),
+                              Text(
+                                '₹$subtotal',
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w900,
+                                  fontSize: 15,
+                                  color: AppColors.navy,
+                                ),
+                              ),
+                            ],
+                          )
+                        else
+                          ...cartItems.map(
+                            (item) => Padding(
+                              padding: const EdgeInsets.symmetric(vertical: 4),
+                              child: Row(
+                                children: [
+                                  Expanded(
+                                    child: Text(
+                                      '${item.service.title} × ${item.quantity}',
+                                      style: const TextStyle(
+                                        fontWeight: FontWeight.w600,
+                                        fontSize: 13,
+                                        color: AppColors.navy,
+                                      ),
+                                    ),
+                                  ),
+                                  Text(
+                                    '₹${item.totalPrice}',
+                                    style: const TextStyle(
+                                      fontWeight: FontWeight.w800,
+                                      fontSize: 14,
+                                      color: AppColors.navy,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+
+                  const SizedBox(height: 18),
+
+                  // ── 2. Screen 12: Date and Time Slot Picker ──
+                  Container(
+                    padding: const EdgeInsets.all(16),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFF8FAFC),
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(color: AppColors.border, width: 0.8),
+                    ),
+                    child: const SlotPickerWidget(),
+                  ),
+
+                  const SizedBox(height: 18),
+
+                  // ── 3. Screen 13: Service Address Card ──
+                  Container(
+                    padding: const EdgeInsets.all(16),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFF8FAFC),
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(color: AppColors.border, width: 0.8),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            const Row(
+                              children: [
+                                Icon(
+                                  Icons.location_on_rounded,
+                                  color: AppColors.primary,
+                                  size: 18,
+                                ),
+                                SizedBox(width: 6),
+                                Text(
+                                  'Service Address',
+                                  style: TextStyle(
+                                    fontSize: 14,
+                                    fontWeight: FontWeight.w800,
+                                    color: AppColors.navy,
+                                  ),
+                                ),
                               ],
                             ),
+                            GestureDetector(
+                              onTap: () =>
+                                  context.push('/addresses?select=true'),
+                              child: Text(
+                                selectedAddress != null ? 'Change' : '+ Add New',
+                                style: const TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w700,
+                                  color: AppColors.primary,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const Divider(height: 20, color: AppColors.border),
+                        if (selectedAddress != null) ...[
+                          Row(
+                            children: [
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                    horizontal: 6, vertical: 2),
+                                decoration: BoxDecoration(
+                                  color: AppColors.primaryLight,
+                                  borderRadius: BorderRadius.circular(4),
+                                ),
+                                child: Text(
+                                  selectedAddress.addressType.toUpperCase(),
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.w800,
+                                    fontSize: 10,
+                                    color: AppColors.primary,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 6),
+                          Text(
+                            selectedAddress.formattedAddress,
+                            style: const TextStyle(
+                              fontSize: 13,
+                              color: AppColors.textPrimary,
+                              height: 1.4,
+                            ),
+                          ),
+                        ] else ...[
+                          GestureDetector(
+                            onTap: () => context.push('/addresses/add'),
+                            child: Container(
+                              padding: const EdgeInsets.all(12),
+                              decoration: BoxDecoration(
+                                color: Colors.white,
+                                borderRadius: BorderRadius.circular(10),
+                                border: Border.all(
+                                    color: AppColors.border, width: 0.8),
+                              ),
+                              child: const Row(
+                                children: [
+                                  Icon(
+                                    Icons.add_location_alt_outlined,
+                                    color: AppColors.primary,
+                                    size: 20,
+                                  ),
+                                  SizedBox(width: 10),
+                                  Text(
+                                    'Tap to select your service address',
+                                    style: TextStyle(
+                                      fontWeight: FontWeight.w600,
+                                      fontSize: 13,
+                                      color: AppColors.navy,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+
+                  const SizedBox(height: 18),
+
+                  // ── 4. Screen 15: Apply Coupon Box ──
+                  GestureDetector(
+                    onTap: _openCouponSheet,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 16, vertical: 14),
+                      decoration: BoxDecoration(
+                        color: _appliedCouponCode != null
+                            ? const Color(0xFFF0FDF4)
+                            : const Color(0xFFF8FAFC),
+                        borderRadius: BorderRadius.circular(16),
+                        border: Border.all(
+                          color: _appliedCouponCode != null
+                              ? AppColors.primary
+                              : AppColors.border,
+                          width: _appliedCouponCode != null ? 1.5 : 0.8,
+                        ),
+                      ),
+                      child: Row(
+                        children: [
+                          Icon(
+                            Icons.discount_outlined,
+                            color: _appliedCouponCode != null
+                                ? AppColors.primary
+                                : AppColors.navy,
+                            size: 20,
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  _appliedCouponCode != null
+                                      ? 'Coupon: $_appliedCouponCode'
+                                      : 'Apply Coupon / Promo Code',
+                                  style: TextStyle(
+                                    fontSize: 13.5,
+                                    fontWeight: FontWeight.w700,
+                                    color: _appliedCouponCode != null
+                                        ? AppColors.primary
+                                        : AppColors.navy,
+                                  ),
+                                ),
+                                if (_appliedCouponCode != null) ...[
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    'Saved ₹$_couponDiscountAmount on this booking',
+                                    style: const TextStyle(
+                                      fontSize: 11.5,
+                                      color: AppColors.primary,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                ],
+                              ],
+                            ),
+                          ),
+                          const Icon(
+                            Icons.chevron_right_rounded,
+                            color: AppColors.textHint,
                           ),
                         ],
                       ),
                     ),
                   ),
 
-                  const SizedBox(height: 100),
+                  const SizedBox(height: 18),
+
+                  // ── 5. Special Notes ──
+                  Container(
+                    padding: const EdgeInsets.all(16),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFF8FAFC),
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(color: AppColors.border, width: 0.8),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text(
+                          'Special Instructions (Optional)',
+                          style: TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w800,
+                            color: AppColors.navy,
+                          ),
+                        ),
+                        const SizedBox(height: 10),
+                        TextField(
+                          controller: _notesController,
+                          maxLines: 2,
+                          decoration: InputDecoration(
+                            hintText:
+                                'e.g. Please bring ladder, call before arrival',
+                            hintStyle: const TextStyle(
+                              fontSize: 13,
+                              color: AppColors.textHint,
+                            ),
+                            filled: true,
+                            fillColor: Colors.white,
+                            contentPadding: const EdgeInsets.all(12),
+                            border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(10),
+                              borderSide: const BorderSide(
+                                  color: AppColors.border, width: 0.8),
+                            ),
+                            enabledBorder: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(10),
+                              borderSide: const BorderSide(
+                                  color: AppColors.border, width: 0.8),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+
+                  const SizedBox(height: 18),
+
+                  // ── 6. Bill Summary Breakdown ──
+                  Container(
+                    padding: const EdgeInsets.all(16),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFF8FAFC),
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(color: AppColors.border, width: 0.8),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text(
+                          'Payment Summary',
+                          style: TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w800,
+                            color: AppColors.navy,
+                          ),
+                        ),
+                        const SizedBox(height: 14),
+                        _BillRow(
+                          label: 'Item Total',
+                          amount: '₹$subtotal',
+                        ),
+                        const SizedBox(height: 8),
+                        _BillRow(
+                          label: 'Safety & Platform Fee',
+                          amount: '₹$serviceFee',
+                        ),
+                        const SizedBox(height: 8),
+                        _BillRow(
+                          label: 'Taxes (GST 5%)',
+                          amount: '₹$taxes',
+                        ),
+                        if (_couponDiscountAmount > 0) ...[
+                          const SizedBox(height: 8),
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              Text(
+                                'Coupon Discount ($_appliedCouponCode)',
+                                style: const TextStyle(
+                                  fontSize: 13,
+                                  color: AppColors.primary,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                              Text(
+                                '-₹$_couponDiscountAmount',
+                                style: const TextStyle(
+                                  fontSize: 13,
+                                  color: AppColors.primary,
+                                  fontWeight: FontWeight.w800,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
+                        const Divider(height: 20, color: AppColors.border),
+                        _BillRow(
+                          label: 'Total Amount',
+                          amount: '₹$grandTotal',
+                          isBold: true,
+                        ),
+                      ],
+                    ),
+                  ),
+
+                  const SizedBox(height: 120),
                 ],
               ),
             ),
 
-      // ── Fixed Bottom Booking Bar ──────────────────────────────────────────
+      // ── Fixed Bottom Booking Bar ──
       bottomNavigationBar: !hasItems
           ? null
           : Container(
-              padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
+              padding: const EdgeInsets.fromLTRB(20, 14, 20, 28),
               decoration: BoxDecoration(
-                color: AppColors.surface,
+                color: Colors.white,
+                border: const Border(
+                  top: BorderSide(color: AppColors.border, width: 0.8),
+                ),
                 boxShadow: [
                   BoxShadow(
-                    color: Colors.black.withValues(alpha: 0.06),
+                    color: Colors.black.withValues(alpha: 0.04),
                     blurRadius: 10,
                     offset: const Offset(0, -4),
                   ),
@@ -699,36 +792,59 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       const Text(
-                        'Advance Payable',
+                        'Total to Pay',
                         style: TextStyle(
                           fontSize: 11,
                           color: AppColors.textSecondary,
+                          fontWeight: FontWeight.w500,
                         ),
                       ),
                       Text(
-                        '₹$advancePayable',
+                        '₹$grandTotal',
                         style: const TextStyle(
-                          fontSize: 20,
-                          fontWeight: FontWeight.bold,
-                          color: AppColors.primary,
+                          fontSize: 22,
+                          fontWeight: FontWeight.w900,
+                          color: AppColors.navy,
                         ),
                       ),
                     ],
                   ),
                   const SizedBox(width: 24),
                   Expanded(
-                    child: FilledButton(
-                      onPressed: _isLoading ? null : _handlePlaceOrder,
-                      child: _isLoading
-                          ? const SizedBox(
-                              height: 20,
-                              width: 20,
-                              child: CircularProgressIndicator(
-                                strokeWidth: 2,
-                                color: Colors.white,
+                    child: SizedBox(
+                      height: 52,
+                      child: ElevatedButton(
+                        onPressed: _isLoading ? null : _handlePlaceOrder,
+                        style: ElevatedButton.styleFrom(
+                          // Blue = service booking checkout, Green = grocery
+                          // checkout — same flow-accent rule as the catalog
+                          // and cart screens.
+                          backgroundColor: hasScheduledService
+                              ? AppColors.serviceBlue
+                              : AppColors.groceryGreen,
+                          foregroundColor: Colors.white,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(16),
+                          ),
+                          elevation: 0,
+                        ),
+                        child: _isLoading
+                            ? const SizedBox(
+                                height: 20,
+                                width: 20,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                  color: Colors.white,
+                                ),
+                              )
+                            : const Text(
+                                'Book Appointment',
+                                style: TextStyle(
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.w700,
+                                ),
                               ),
-                            )
-                          : const Text('Confirm Booking'),
+                      ),
                     ),
                   ),
                 ],
@@ -758,19 +874,20 @@ class _BillRow extends StatelessWidget {
           label,
           style: TextStyle(
             fontSize: isBold ? 15 : 13,
-            fontWeight: isBold ? FontWeight.bold : FontWeight.normal,
-            color: isBold ? AppColors.textPrimary : AppColors.textSecondary,
+            fontWeight: isBold ? FontWeight.w800 : FontWeight.w500,
+            color: isBold ? AppColors.navy : AppColors.textSecondary,
           ),
         ),
         Text(
           amount,
           style: TextStyle(
             fontSize: isBold ? 16 : 13,
-            fontWeight: isBold ? FontWeight.bold : FontWeight.w600,
-            color: AppColors.textPrimary,
+            fontWeight: isBold ? FontWeight.w900 : FontWeight.w700,
+            color: AppColors.navy,
           ),
         ),
       ],
     );
   }
 }
+

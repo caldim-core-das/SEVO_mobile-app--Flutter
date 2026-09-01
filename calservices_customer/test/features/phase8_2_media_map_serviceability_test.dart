@@ -82,13 +82,9 @@ void main() {
       expect(ImageUrlHelper.getCategoryPhoto('pest-control', 'Pest Control'), contains('category_cleaning.png'));
     });
 
-    test('IMG-P08: ImageUrlHelper.resolveLocalAssetFallback maps aliases to valid bundled assets', () {
-      expect(ImageUrlHelper.resolveLocalAssetFallback('/mockups/category_cleaning.png'), equals('assets/images/mockups/service_cleaning.png'));
-      expect(ImageUrlHelper.resolveLocalAssetFallback('/mockups/category_repair.png'), equals('assets/images/mockups/service_electrical.png'));
-      expect(ImageUrlHelper.resolveLocalAssetFallback('/mockups/category_goods_transports.png'), equals('assets/images/mockups/service_transport.jpg'));
-      expect(ImageUrlHelper.resolveLocalAssetFallback('/mockups/service_packers_movers.png'), equals('assets/images/mockups/service_transport.jpg'));
-      expect(ImageUrlHelper.resolveLocalAssetFallback('/mockups/service_electrician.png'), equals('assets/images/mockups/service_electrical.png'));
-    });
+    // Note: IMG-P08 (Tier-2 resolveLocalAssetFallback alias mapping) was
+    // removed along with the method itself — the bundled asset folders it
+    // pointed at were empty, so it was deleted as dead code.
 
     test('IMG-P09: Category.fromJson resolves category image even if API returns null/empty image', () {
       final json = {
@@ -223,11 +219,16 @@ void main() {
       expect(addr.formattedAddress, contains('Flat 101, Green Meadows, Mookandapalli, Hosur, Tamil Nadu - 635126'));
     });
 
-    test('MAP08: TrackingUpdate.initial provides safe fallback defaults', () {
+    test('MAP08: TrackingUpdate.initial provides safe, honest fallback defaults', () {
+      // Updated 2026-08-27: .initial() previously claimed isLiveWs: true and
+      // a fake 15-minute ETA before any real position had ever arrived —
+      // indistinguishable from a genuine live update. It now marks itself
+      // as not-yet-live (hasLiveData: false) so the UI can show a waiting
+      // state instead of a fabricated "LIVE GPS" signal.
       final initial = TrackingUpdate.initial('Test Tech');
       expect(initial.technicianName, equals('Test Tech'));
-      expect(initial.etaMinutes, equals(15));
-      expect(initial.isLiveWs, isTrue);
+      expect(initial.hasLiveData, isFalse);
+      expect(initial.isLiveWs, isFalse);
     });
 
     test('MAP09: ImageUrlHelper mapCategoryIcon maps icons for all trade types', () {

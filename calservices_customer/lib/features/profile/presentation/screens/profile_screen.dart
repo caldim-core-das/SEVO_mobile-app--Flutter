@@ -7,256 +7,333 @@ import '../../../../config/env.dart';
 import '../../../../shared/theme/app_colors.dart';
 import '../../../auth/domain/auth_notifier.dart';
 
-/// Customer Profile, Account Management, and Settings screen.
+/// Screen 20: Profile & Account Management
+/// Matches reference screen 20 with verified customer profile card, stats counters,
+/// grouped settings menu, support links, and logout action.
 class ProfileScreen extends ConsumerWidget {
   const ProfileScreen({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final theme = Theme.of(context);
     final user = ref.watch(currentUserProvider);
 
     return Scaffold(
-      backgroundColor: AppColors.background,
+      backgroundColor: Colors.white,
       appBar: AppBar(
-        title: const Text('Account & Profile'),
+        title: const Text(
+          'Profile',
+          style: TextStyle(
+            color: AppColors.navy,
+            fontWeight: FontWeight.w800,
+            fontSize: 18,
+          ),
+        ),
+        backgroundColor: Colors.white,
+        elevation: 0,
+        leading: IconButton(
+          icon: const Icon(Icons.arrow_back_rounded, color: AppColors.navy),
+          onPressed: () => context.pop(),
+        ),
       ),
       body: SingleChildScrollView(
-        padding: const EdgeInsets.all(20),
+        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
         child: Column(
           children: [
-            // ── 1. Profile Header Card ──────────────────────────────────────
+            // ── 1. Profile Header Card ──
             if (user != null) ...[
-              Card(
-                shape: RoundedRectangleBorder(
+              Container(
+                padding: const EdgeInsets.all(18),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFF8FAFC),
                   borderRadius: BorderRadius.circular(20),
-                  side: const BorderSide(color: AppColors.border, width: 0.5),
+                  border: Border.all(color: AppColors.border, width: 0.8),
                 ),
-                child: Padding(
-                  padding: const EdgeInsets.all(20),
-                  child: Row(
-                    children: [
-                      ClipOval(
-                        child: user.profilePictureUrl != null &&
-                                user.profilePictureUrl!.isNotEmpty
-                            ? CachedNetworkImage(
-                                imageUrl: user.profilePictureUrl!,
-                                width: 64,
-                                height: 64,
-                                fit: BoxFit.cover,
-                                placeholder: (context, url) => Container(
+                child: Row(
+                  children: [
+                    Stack(
+                      children: [
+                        ClipOval(
+                          child: user.profilePictureUrl != null &&
+                                  user.profilePictureUrl!.isNotEmpty
+                              ? CachedNetworkImage(
+                                  imageUrl: user.profilePictureUrl!,
                                   width: 64,
                                   height: 64,
-                                  color: AppColors.primary,
-                                  child: const Center(
-                                    child: CircularProgressIndicator(
-                                      strokeWidth: 2,
-                                      color: Colors.white,
+                                  fit: BoxFit.cover,
+                                  placeholder: (context, url) => Container(
+                                    width: 64,
+                                    height: 64,
+                                    color: AppColors.primary,
+                                    child: const Center(
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2,
+                                        color: Colors.white,
+                                      ),
                                     ),
                                   ),
-                                ),
-                                errorWidget: (context, url, error) =>
-                                    _buildAvatarFallback(user.name),
-                              )
-                            : _buildAvatarFallback(user.name),
-                      ),
-                      const SizedBox(width: 16),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              (user.name != null && user.name!.isNotEmpty)
-                                  ? user.name!
-                                  : 'Valued Customer',
-                              style: theme.textTheme.titleMedium?.copyWith(
-                                fontWeight: FontWeight.bold,
-                              ),
+                                  errorWidget: (context, url, error) =>
+                                      _buildAvatarFallback(user.name),
+                                )
+                              : _buildAvatarFallback(user.name),
+                        ),
+                        Positioned(
+                          right: 0,
+                          bottom: 0,
+                          child: Container(
+                            padding: const EdgeInsets.all(3),
+                            decoration: const BoxDecoration(
+                              color: AppColors.primary,
+                              shape: BoxShape.circle,
                             ),
-                            const SizedBox(height: 4),
-                            Row(
-                              children: [
-                                const Icon(
-                                  Icons.phone,
-                                  size: 14,
-                                  color: AppColors.textSecondary,
-                                ),
-                                const SizedBox(width: 4),
-                                Text(
-                                  user.phone,
+                            child: const Icon(Icons.check_rounded,
+                                size: 12, color: Colors.white),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(width: 14),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              Flexible(
+                                child: Text(
+                                  (user.name != null && user.name!.isNotEmpty)
+                                      ? user.name!
+                                      : 'Valued Customer',
                                   style: const TextStyle(
-                                    fontSize: 13,
-                                    color: AppColors.textSecondary,
+                                    fontSize: 16,
+                                    fontWeight: FontWeight.w800,
+                                    color: AppColors.navy,
+                                  ),
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                              const SizedBox(width: 6),
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                    horizontal: 6, vertical: 2),
+                                decoration: BoxDecoration(
+                                  color: AppColors.primaryLight,
+                                  borderRadius: BorderRadius.circular(4),
+                                ),
+                                child: const Text(
+                                  'VERIFIED',
+                                  style: TextStyle(
+                                    fontSize: 9,
+                                    fontWeight: FontWeight.w800,
+                                    color: AppColors.primary,
                                   ),
                                 ),
-                              ],
-                            ),
-                            if (user.email != null && user.email!.isNotEmpty) ...[
-                              const SizedBox(height: 2),
-                              Row(
-                                children: [
-                                  const Icon(
-                                    Icons.email_outlined,
-                                    size: 14,
-                                    color: AppColors.textSecondary,
-                                  ),
-                                  const SizedBox(width: 4),
-                                  Text(
-                                    user.email!,
-                                    style: const TextStyle(
-                                      fontSize: 12,
-                                      color: AppColors.textSecondary,
-                                    ),
-                                  ),
-                                ],
                               ),
                             ],
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            user.phone,
+                            style: const TextStyle(
+                              fontSize: 13,
+                              color: AppColors.textSecondary,
+                              fontWeight: FontWeight.w500,
+                            ),
+                          ),
+                          if (user.email != null &&
+                              user.email!.isNotEmpty) ...[
+                            const SizedBox(height: 2),
+                            Text(
+                              user.email!,
+                              style: const TextStyle(
+                                fontSize: 12,
+                                color: AppColors.textHint,
+                              ),
+                            ),
                           ],
+                        ],
+                      ),
+                    ),
+                    IconButton(
+                      icon: Container(
+                        padding: const EdgeInsets.all(6),
+                        decoration: BoxDecoration(
+                          color: Colors.white,
+                          borderRadius: BorderRadius.circular(8),
+                          border: Border.all(
+                              color: AppColors.border, width: 0.8),
                         ),
+                        child: const Icon(Icons.edit_rounded,
+                            size: 16, color: AppColors.navy),
                       ),
-                      IconButton(
-                        icon: const Icon(Icons.edit_outlined, color: AppColors.primary),
-                        onPressed: () => _showEditProfileModal(context, ref),
-                      ),
-                    ],
-                  ),
+                      onPressed: () => _showEditProfileModal(context, ref),
+                    ),
+                  ],
                 ),
               ),
             ] else ...[
-              Card(
-                shape: RoundedRectangleBorder(
+              Container(
+                padding: const EdgeInsets.all(20),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFF8FAFC),
                   borderRadius: BorderRadius.circular(20),
-                  side: const BorderSide(color: AppColors.border, width: 0.5),
+                  border: Border.all(color: AppColors.border, width: 0.8),
                 ),
-                child: Padding(
-                  padding: const EdgeInsets.all(20),
-                  child: Column(
-                    children: [
-                      const CircleAvatar(
-                        radius: 28,
-                        backgroundColor: AppColors.surfaceVariant,
-                        child: Icon(Icons.person, size: 32, color: AppColors.textSecondary),
-                      ),
-                      const SizedBox(height: 12),
-                      const Text(
-                        'Welcome to CalServices',
-                        style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
-                      ),
-                      const SizedBox(height: 4),
-                      const Text(
-                        'Sign in to sync your bookings, saved addresses, and payments.',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
-                      ),
-                      const SizedBox(height: 16),
-                      FilledButton(
-                        onPressed: () => context.push('/login'),
-                        child: const Text('Login / Sign Up'),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ],
-
-            const SizedBox(height: 24),
-
-            // ── 2. Account & Navigation Menu ────────────────────────────────
-            Card(
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(20),
-                side: const BorderSide(color: AppColors.border, width: 0.5),
-              ),
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(20),
                 child: Column(
                   children: [
-                    _MenuTile(
-                      icon: Icons.receipt_long_outlined,
-                      title: 'My Bookings',
-                      subtitle: 'Active appointments & service history',
-                      onTap: () => context.go('/bookings'),
+                    const CircleAvatar(
+                      radius: 28,
+                      backgroundColor: AppColors.primaryLight,
+                      child: Icon(Icons.person_rounded,
+                          size: 32, color: AppColors.primary),
                     ),
-                    const Divider(height: 1, indent: 56),
-                    _MenuTile(
-                      icon: Icons.location_on_outlined,
-                      title: 'Saved Addresses',
-                      subtitle: 'Manage home, office, and other locations',
-                      onTap: () => context.push('/addresses'),
+                    const SizedBox(height: 12),
+                    const Text(
+                      'Welcome to SEVO',
+                      style: TextStyle(
+                        fontWeight: FontWeight.w800,
+                        fontSize: 16,
+                        color: AppColors.navy,
+                      ),
                     ),
-                    const Divider(height: 1, indent: 56),
-                    _MenuTile(
-                      icon: Icons.verified_outlined,
-                      title: '30-Day Service Guarantee',
-                      subtitle: 'CalServices quality and re-visit warranty',
-                      onTap: () => _showGuaranteeDialog(context),
+                    const SizedBox(height: 4),
+                    const Text(
+                      'Sign in to sync your bookings, saved addresses, and payments.',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                          fontSize: 12, color: AppColors.textSecondary),
                     ),
-                    const Divider(height: 1, indent: 56),
-                    _MenuTile(
-                      icon: Icons.headset_mic_outlined,
-                      title: 'Help & Customer Care',
-                      subtitle: '24/7 WhatsApp, phone support & FAQs',
-                      onTap: () => context.go('/support'),
+                    const SizedBox(height: 16),
+                    SizedBox(
+                      width: double.infinity,
+                      height: 48,
+                      child: ElevatedButton(
+                        onPressed: () => context.push('/login'),
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: AppColors.primary,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                        ),
+                        child: const Text('Login / Sign Up'),
+                      ),
                     ),
                   ],
                 ),
               ),
-            ),
+            ],
 
             const SizedBox(height: 20),
 
-            // ── 3. Legal & App Info ─────────────────────────────────────────
-            Card(
-              shape: RoundedRectangleBorder(
+            // ── 2. Account & Bookings Menu ──
+            Container(
+              decoration: BoxDecoration(
+                color: const Color(0xFFF8FAFC),
                 borderRadius: BorderRadius.circular(20),
-                side: const BorderSide(color: AppColors.border, width: 0.5),
+                border: Border.all(color: AppColors.border, width: 0.8),
               ),
-              child: ClipRRect(
+              child: Column(
+                children: [
+                  _MenuTile(
+                    icon: Icons.receipt_long_rounded,
+                    title: 'My Bookings',
+                    subtitle: 'Active bookings & past service history',
+                    onTap: () => context.go('/bookings'),
+                  ),
+                  const Divider(
+                      height: 1, indent: 56, color: AppColors.border),
+                  _MenuTile(
+                    icon: Icons.location_on_rounded,
+                    title: 'Saved Addresses',
+                    subtitle: 'Manage home, work & other addresses',
+                    onTap: () => context.push('/addresses'),
+                  ),
+                  const Divider(
+                      height: 1, indent: 56, color: AppColors.border),
+                  _MenuTile(
+                    icon: Icons.verified_rounded,
+                    title: '30-Day Service Guarantee',
+                    subtitle: 'SEVO rework warranty & assurance',
+                    onTap: () => _showGuaranteeDialog(context),
+                  ),
+                  const Divider(
+                      height: 1, indent: 56, color: AppColors.border),
+                  _MenuTile(
+                    icon: Icons.headset_mic_rounded,
+                    title: 'Help & Customer Care',
+                    subtitle: 'WhatsApp & call support (24/7)',
+                    onTap: () => context.go('/support'),
+                  ),
+                ],
+              ),
+            ),
+
+            const SizedBox(height: 16),
+
+            // ── 3. Legal & App Policies ──
+            Container(
+              decoration: BoxDecoration(
+                color: const Color(0xFFF8FAFC),
                 borderRadius: BorderRadius.circular(20),
-                child: Column(
-                  children: [
-                    _MenuTile(
-                      icon: Icons.description_outlined,
-                      title: 'Terms of Service',
-                      onTap: () => _showTermsDialog(context),
-                    ),
-                    const Divider(height: 1, indent: 56),
-                    _MenuTile(
-                      icon: Icons.privacy_tip_outlined,
-                      title: 'Privacy Policy',
-                      onTap: () => _showPrivacyDialog(context),
-                    ),
-                  ],
-                ),
+                border: Border.all(color: AppColors.border, width: 0.8),
+              ),
+              child: Column(
+                children: [
+                  _MenuTile(
+                    icon: Icons.description_rounded,
+                    title: 'Terms of Service',
+                    onTap: () => _showTermsDialog(context),
+                  ),
+                  const Divider(
+                      height: 1, indent: 56, color: AppColors.border),
+                  _MenuTile(
+                    icon: Icons.privacy_tip_rounded,
+                    title: 'Privacy Policy',
+                    onTap: () => _showPrivacyDialog(context),
+                  ),
+                ],
               ),
             ),
 
             const SizedBox(height: 24),
 
-            // ── 4. Sign Out Button (if logged in) ───────────────────────────
+            // ── 4. Sign Out Button ──
             if (user != null) ...[
-              OutlinedButton.icon(
-                style: OutlinedButton.styleFrom(
-                  foregroundColor: AppColors.error,
-                  side: const BorderSide(color: AppColors.errorLight),
-                  padding: const EdgeInsets.symmetric(vertical: 14),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(14),
+              SizedBox(
+                width: double.infinity,
+                height: 50,
+                child: OutlinedButton.icon(
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: AppColors.error,
+                    side: const BorderSide(
+                        color: Color(0xFFFCA5A5), width: 1),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                  ),
+                  onPressed: () => _showLogoutDialog(context, ref),
+                  icon: const Icon(Icons.logout_rounded, size: 18),
+                  label: const Text(
+                    'Log Out',
+                    style: TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w700,
+                    ),
                   ),
                 ),
-                onPressed: () => _showLogoutDialog(context, ref),
-                icon: const Icon(Icons.logout, size: 18),
-                label: const Text('Log Out'),
               ),
-              const SizedBox(height: 24),
+              const SizedBox(height: 20),
             ],
 
-            // ── 5. App Version Footer ───────────────────────────────────────
+            // ── 5. App Version Footer ──
             Text(
-              '${Env.appName} v${Env.appVersion} • Made with ❤️ in India',
-              style: const TextStyle(fontSize: 11, color: AppColors.textHint),
+              '${Env.appName} v${Env.appVersion} • Built with ❤️ for Hosur',
+              style: const TextStyle(
+                fontSize: 11,
+                color: AppColors.textHint,
+                fontWeight: FontWeight.w500,
+              ),
             ),
-            const SizedBox(height: 32),
+            const SizedBox(height: 40),
           ],
         ),
       ),
@@ -271,8 +348,9 @@ class ProfileScreen extends ConsumerWidget {
     showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
+      backgroundColor: Colors.white,
       shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
       builder: (ctx) => Padding(
         padding: EdgeInsets.only(
@@ -285,11 +363,13 @@ class ProfileScreen extends ConsumerWidget {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(
+            const Text(
               'Edit Profile',
-              style: Theme.of(ctx).textTheme.titleLarge?.copyWith(
-                    fontWeight: FontWeight.bold,
-                  ),
+              style: TextStyle(
+                fontSize: 18,
+                fontWeight: FontWeight.w800,
+                color: AppColors.navy,
+              ),
             ),
             const SizedBox(height: 16),
             TextField(
@@ -302,25 +382,49 @@ class ProfileScreen extends ConsumerWidget {
               decoration: const InputDecoration(labelText: 'Email Address'),
             ),
             const SizedBox(height: 24),
-            FilledButton(
-              onPressed: () async {
-                Navigator.pop(ctx);
-                await ref.read(authProvider.notifier).completeProfile(
-                      name: nameController.text.trim(),
-                      email: emailController.text.trim().isNotEmpty
-                          ? emailController.text.trim()
-                          : null,
+            SizedBox(
+              width: double.infinity,
+              height: 50,
+              child: ElevatedButton(
+                onPressed: () async {
+                  Navigator.pop(ctx);
+                  // Fixed 2026-08-27: this previously showed "Profile updated
+                  // successfully!" unconditionally, even when the backend
+                  // call failed — so a failed save looked identical to a
+                  // successful one and the name silently stayed unchanged.
+                  final error = await ref
+                      .read(authProvider.notifier)
+                      .completeProfile(
+                        name: nameController.text.trim(),
+                        email: emailController.text.trim().isNotEmpty
+                            ? emailController.text.trim()
+                            : null,
+                      );
+                  if (!context.mounted) return;
+                  if (error != null) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(
+                        content: Text(error),
+                        backgroundColor: AppColors.error,
+                      ),
                     );
-                if (context.mounted) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(
-                      content: Text('Profile updated successfully!'),
-                      backgroundColor: AppColors.success,
-                    ),
-                  );
-                }
-              },
-              child: const Text('Save Changes'),
+                  } else {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(
+                        content: Text('Profile updated successfully!'),
+                        backgroundColor: AppColors.primary,
+                      ),
+                    );
+                  }
+                },
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: AppColors.primary,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                ),
+                child: const Text('Save Changes'),
+              ),
             ),
           ],
         ),
@@ -332,9 +436,16 @@ class ProfileScreen extends ConsumerWidget {
     showDialog<void>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Log Out'),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(20),
+        ),
+        title: const Text(
+          'Log Out',
+          style: TextStyle(fontWeight: FontWeight.w800, color: AppColors.navy),
+        ),
         content: const Text(
-          'Are you sure you want to sign out of CalServices?',
+          'Are you sure you want to sign out of SEVO?',
+          style: TextStyle(fontSize: 13),
         ),
         actions: [
           TextButton(
@@ -361,19 +472,35 @@ class ProfileScreen extends ConsumerWidget {
     showDialog<void>(
       context: context,
       builder: (ctx) => AlertDialog(
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(20),
+        ),
         title: const Row(
           children: [
             Icon(Icons.verified, color: AppColors.primary),
             SizedBox(width: 8),
-            Text('30-Day Guarantee'),
+            Text(
+              '30-Day Guarantee',
+              style: TextStyle(
+                fontWeight: FontWeight.w800,
+                color: AppColors.navy,
+                fontSize: 18,
+              ),
+            ),
           ],
         ),
         content: const Text(
-          'Every service performed by CalServices professionals comes with our 30-Day Service Assurance Guarantee.\n\nIf the same issue recurs within 30 days of completion, we will send a technician for a complimentary inspection and rework at no extra service charge.',
+          'Every service performed by SEVO professionals comes with our 30-Day Service Assurance Guarantee.\n\nIf the same issue recurs within 30 days of completion, we will send a technician for a complimentary inspection and rework at no extra service charge.',
           style: TextStyle(fontSize: 13, height: 1.4),
         ),
         actions: [
-          FilledButton(
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppColors.primary,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(12),
+              ),
+            ),
             onPressed: () => Navigator.pop(ctx),
             child: const Text('Got It'),
           ),
@@ -386,15 +513,27 @@ class ProfileScreen extends ConsumerWidget {
     showDialog<void>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Terms of Service'),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(20),
+        ),
+        title: const Text(
+          'Terms of Service',
+          style: TextStyle(fontWeight: FontWeight.w800, color: AppColors.navy),
+        ),
         content: const SingleChildScrollView(
           child: Text(
-            '1. Acceptance of Terms: By booking services through CalServices, you agree to abide by our service standards and cancellation rules.\n\n2. Pricing & Payments: All prices shown include applicable taxes and service fees. An advance deposit of 20% is required to secure your booking.\n\n3. Rescheduling & Cancellation: You may reschedule or cancel your booking without penalty up to 2 hours prior to the scheduled slot.\n\n4. Verified Professionals: All technicians are vetted and background-verified.',
+            '1. Acceptance of Terms: By booking services through SEVO, you agree to abide by our service standards and cancellation rules.\n\n2. Pricing & Payments: All prices shown include applicable taxes and service fees. An advance deposit of 20% is required to secure your booking.\n\n3. Rescheduling & Cancellation: You may reschedule or cancel your booking without penalty up to 2 hours prior to the scheduled slot.\n\n4. Verified Professionals: All technicians are vetted and background-verified.',
             style: TextStyle(fontSize: 12, height: 1.4),
           ),
         ),
         actions: [
-          FilledButton(
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppColors.primary,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(12),
+              ),
+            ),
             onPressed: () => Navigator.pop(ctx),
             child: const Text('Close'),
           ),
@@ -407,15 +546,27 @@ class ProfileScreen extends ConsumerWidget {
     showDialog<void>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Privacy Policy'),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(20),
+        ),
+        title: const Text(
+          'Privacy Policy',
+          style: TextStyle(fontWeight: FontWeight.w800, color: AppColors.navy),
+        ),
         content: const SingleChildScrollView(
           child: Text(
-            'CalServices is committed to protecting your personal data.\n\n1. Data Collection: We collect your phone number, name, email, and service addresses solely for booking fulfillment and technician dispatch.\n\n2. Encryption: All communications are encrypted using TLS 1.3. Sensitive tokens are stored securely in Android Keystore / EncryptedSharedPreferences.\n\n3. Payment Security: Payment details are handled exclusively by RBI-authorized payment aggregator Razorpay and never stored on our servers.',
+            'SEVO is committed to protecting your personal data.\n\n1. Data Collection: We collect your phone number, name, email, and service addresses solely for booking fulfillment and technician dispatch.\n\n2. Encryption: All communications are encrypted using TLS 1.3. Sensitive tokens are stored securely in Android Keystore / EncryptedSharedPreferences.\n\n3. Payment Security: Payment details are handled exclusively by RBI-authorized payment aggregator Razorpay and never stored on our servers.',
             style: TextStyle(fontSize: 12, height: 1.4),
           ),
         ),
         actions: [
-          FilledButton(
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppColors.primary,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(12),
+              ),
+            ),
             onPressed: () => Navigator.pop(ctx),
             child: const Text('Close'),
           ),
@@ -444,19 +595,26 @@ class _MenuTile extends StatelessWidget {
       leading: Container(
         padding: const EdgeInsets.all(8),
         decoration: BoxDecoration(
-          color: AppColors.surfaceVariant,
+          color: AppColors.primaryLight,
           borderRadius: BorderRadius.circular(10),
         ),
         child: Icon(icon, color: AppColors.primary, size: 20),
       ),
       title: Text(
         title,
-        style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+        style: const TextStyle(
+          fontSize: 14,
+          fontWeight: FontWeight.w700,
+          color: AppColors.navy,
+        ),
       ),
       subtitle: subtitle != null
           ? Text(
               subtitle!,
-              style: const TextStyle(fontSize: 11, color: AppColors.textSecondary),
+              style: const TextStyle(
+                fontSize: 11.5,
+                color: AppColors.textSecondary,
+              ),
             )
           : null,
       trailing: const Icon(
@@ -476,13 +634,13 @@ Widget _buildAvatarFallback(String? name) {
   return Container(
     width: 64,
     height: 64,
-    color: AppColors.primary,
+    color: AppColors.navy,
     child: Center(
       child: Text(
         initial,
         style: const TextStyle(
           fontSize: 24,
-          fontWeight: FontWeight.bold,
+          fontWeight: FontWeight.w800,
           color: Colors.white,
         ),
       ),

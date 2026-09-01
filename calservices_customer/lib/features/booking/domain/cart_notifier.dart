@@ -3,6 +3,7 @@ import 'package:decimal/decimal.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/storage/secure_storage.dart';
+import '../../../core/utils/app_logger.dart';
 import '../../auth/domain/auth_models.dart';
 import '../../auth/domain/auth_notifier.dart';
 import '../../catalog/domain/catalog_models.dart';
@@ -68,6 +69,8 @@ class CartNotifier extends Notifier<List<CartItem>> {
         CartItem(service: service, quantity: quantity, customNotes: notes),
       ];
     }
+    AppLogger.d('[P0-CART]',
+        'CART_ADD: serviceId=${service.id} (${service.title}), quantityAdded=$quantity, cartLength=${state.length}, items=${state.map((i) => "${i.service.title}:${i.service.id}x${i.quantity}").toList()}');
     _persist();
   }
 
@@ -82,15 +85,20 @@ class CartNotifier extends Notifier<List<CartItem>> {
       }
       return item;
     }).toList();
+    AppLogger.d('[P0-CART]',
+        'CART_UPDATE: serviceId=$serviceId, newQuantity=$newQuantity, cartLength=${state.length}, items=${state.map((i) => "${i.service.title}:${i.service.id}x${i.quantity}").toList()}');
     _persist();
   }
 
   void removeService(int serviceId) {
     state = state.where((item) => item.service.id != serviceId).toList();
+    AppLogger.d('[P0-CART]',
+        'CART_REMOVE: serviceId=$serviceId, cartLength=${state.length}, items=${state.map((i) => "${i.service.title}:${i.service.id}").toList()}');
     _persist();
   }
 
   void clearCart() {
+    AppLogger.d('[P0-CART]', 'CART_CLEAR triggered!');
     state = const [];
     _persist();
   }

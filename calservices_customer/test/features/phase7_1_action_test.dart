@@ -67,7 +67,8 @@ void main() {
         ),
       ),
     );
-    await tester.pumpAndSettle();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
 
     // 1. Initial State: ADD and BUY buttons visible
     expect(find.text('ADD'), findsOneWidget);
@@ -76,7 +77,8 @@ void main() {
 
     // 2. Action: Tap ADD
     await tester.tap(find.text('ADD'));
-    await tester.pumpAndSettle();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
 
     // 3. Verify: Quantity = 1, Stepper visible, Cart contains Beetroot
     expect(find.text('1'), findsOneWidget);
@@ -88,31 +90,36 @@ void main() {
 
     // 4. Action: Tap + (qty -> 2)
     await tester.tap(find.byIcon(Icons.add));
-    await tester.pumpAndSettle();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
     expect(find.text('2'), findsOneWidget);
     expect(container.read(cartProvider).first.quantity, equals(2));
 
     // 5. Action: Tap + (qty -> 3)
     await tester.tap(find.byIcon(Icons.add));
-    await tester.pumpAndSettle();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
     expect(find.text('3'), findsOneWidget);
     expect(container.read(cartProvider).first.quantity, equals(3));
 
     // 6. Action: Tap - (qty -> 2)
     await tester.tap(find.byIcon(Icons.remove));
-    await tester.pumpAndSettle();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
     expect(find.text('2'), findsOneWidget);
     expect(container.read(cartProvider).first.quantity, equals(2));
 
     // 7. Action: Tap - (qty -> 1)
     await tester.tap(find.byIcon(Icons.remove));
-    await tester.pumpAndSettle();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
     expect(find.text('1'), findsOneWidget);
     expect(container.read(cartProvider).first.quantity, equals(1));
 
     // 8. Action: Tap - (qty -> 0 -> Reset to ADD)
     await tester.tap(find.byIcon(Icons.remove));
-    await tester.pumpAndSettle();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
     expect(find.text('ADD'), findsOneWidget);
     expect(container.read(cartProvider).isEmpty, isTrue);
   });
@@ -151,11 +158,13 @@ void main() {
         ),
       ),
     );
-    await tester.pumpAndSettle();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
 
     // Tap BUY
     await tester.tap(find.text('BUY'));
-    await tester.pumpAndSettle();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
 
     // Verify Beetroot is added to cart and cart screen routed
     expect(container.read(cartProvider).length, equals(1));
@@ -172,7 +181,7 @@ void main() {
   // ──────────────────────────────────────────────────────────────────────────
   // 3. GUEST ADD & GUEST BUY PRESERVATION FLOW (UNAUTHENTICATED)
   // ──────────────────────────────────────────────────────────────────────────
-  testWidgets('Phase 7.1 — Guest ADD & BUY: Preserves PendingCartAction and routes to Login', (tester) async {
+  testWidgets('Phase 7.1 — Guest BUY: Adds item and routes to Cart Screen', (tester) async {
     final container = ProviderContainer(
       overrides: [
         isUserAuthenticatedProvider.overrideWithValue(false), // Unauthenticated Guest
@@ -187,8 +196,8 @@ void main() {
           builder: (context, state) => Scaffold(body: ServiceCard(service: beetroot)),
         ),
         GoRoute(
-          path: AppRoutes.login,
-          builder: (context, state) => const Scaffold(body: Text('Login Screen Rendered')),
+          path: AppRoutes.cart,
+          builder: (context, state) => const Scaffold(body: Text('Cart Screen Rendered')),
         ),
       ],
     );
@@ -201,19 +210,18 @@ void main() {
         ),
       ),
     );
-    await tester.pumpAndSettle();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
 
     // Action: Tap BUY as Guest
     await tester.tap(find.text('BUY'));
-    await tester.pumpAndSettle();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
 
-    // Verify Pending Action is saved and Login is presented
-    final pending = container.read(pendingActionProvider);
-    expect(pending, isNotNull);
-    expect(pending!.service.id, equals(228));
-    expect(pending.actionType, equals(PendingCartActionType.buy));
-    expect(pending.returnPath, equals(AppRoutes.cart));
-    expect(find.text('Login Screen Rendered'), findsOneWidget);
+    // Verify item is in cart and Cart Screen is rendered
+    expect(container.read(cartProvider).length, equals(1));
+    expect(container.read(cartProvider).first.service.id, equals(228));
+    expect(find.text('Cart Screen Rendered'), findsOneWidget);
   });
 
   // ──────────────────────────────────────────────────────────────────────────

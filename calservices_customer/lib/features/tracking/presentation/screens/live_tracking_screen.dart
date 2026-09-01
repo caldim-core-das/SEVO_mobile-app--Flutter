@@ -1,19 +1,33 @@
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../../../shared/theme/app_colors.dart';
+import '../../../booking/domain/booking_models.dart';
 import '../../data/tracking_service.dart';
 
-/// Screen displaying live technician tracking, GPS updates, and ETA.
+/// Screen 18: Live Tracking Screen
+/// Matches reference screen 18 with GPS route visualizer, technician profile card,
+/// direct call/message buttons, start OTP box, and service progress timeline.
 class LiveTrackingScreen extends ConsumerStatefulWidget {
   const LiveTrackingScreen({
     super.key,
     required this.identifier,
+    this.booking,
   });
 
   final String identifier;
+  // Optional — present when reached from booking detail / my bookings.
+  // Supplies the real assigned technician (name/phone/rating/photo) and
+  // real service address, since the live-location feed itself only ever
+  // carries position + ETA (see tracking_models.dart). Fixed 2026-08-27 —
+  // previously this screen had no source for technician/address data other
+  // than the feed, so it fell back to hardcoded placeholders whenever the
+  // feed didn't include them.
+  final Booking? booking;
 
   @override
   ConsumerState<LiveTrackingScreen> createState() => _LiveTrackingScreenState();
@@ -31,50 +45,125 @@ class _LiveTrackingScreenState extends ConsumerState<LiveTrackingScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     final tracking = ref.watch(trackingProvider(widget.identifier));
+    final hasLiveData = tracking.hasLiveData;
     final techPos = LatLng(tracking.latitude, tracking.longitude);
-    // Destination 500m offset for visual routing
-    final destPos = LatLng(tracking.latitude + 0.004, tracking.longitude + 0.004);
 
-    _mapController?.animateCamera(CameraUpdate.newLatLng(techPos));
+    // Real service-address coordinates when known, from the booking passed
+    // in via navigation — never a fabricated offset from the technician's
+    // own position (fixed 2026-08-27; previously this was always
+    // `techPos + 0.004`, a fake point with no relation to the actual
+    // address).
+    final bookingAddress = widget.booking?.address;
+    final destPos = (bookingAddress?.latitude != null && bookingAddress?.longitude != null)
+        ? LatLng(bookingAddress!.latitude!, bookingAddress.longitude!)
+        : null;
+
+    // Technician identity/contact/rating prefer the real Booking.technician
+    // record (same data booking_detail_screen.dart shows) over the
+    // live-location feed, which only ever carries position + ETA and a
+    // best-effort name/phone. Fixed 2026-08-27 — previously this screen had
+    // no access to Booking at all, so it showed the feed's fallbacks
+    // ("Verified Professional") or a fully hardcoded "4.9 (420+ services)".
+    final technician = widget.booking?.technician;
+    final technicianName = technician?.name ?? tracking.technicianName;
+    final technicianPhone = technician?.phone ?? tracking.technicianPhone;
+    final technicianRating = technician?.rating;
+    final technicianJobsCount = technician?.completedJobsCount;
+    final technicianPhoto = technician?.profilePictureUrl;
+
+    if (hasLiveData) {
+      _mapController?.animateCamera(CameraUpdate.newLatLng(techPos));
+    }
+
+    // Fixed 2026-08-27: the "Service Status" progress list below was 5
+    // entirely hardcoded _TimelineStep widgets — "Booking Confirmed" and
+    // "Technician Assigned" always shown as completed, "On the Way" always
+    // shown as the active step — regardless of the real booking status.
+    // That's exactly the "no hardcoded/duplicate placeholders" bug reported
+    // for this screen, just missed in the earlier pass over the map/card.
+    // Derive the real stage from widget.booking.status (falling back to the
+    // live tracking feed's own status string when no Booking was passed),
+    // bucketed the same way as _TimelineTracker in booking_detail_screen.dart.
+    final effectiveStatus = widget.booking?.status ?? tracking.status;
+    final currentStep = switch (effectiveStatus) {
+      'draft' ||
+      'new_request' ||
+      'pending_payment' ||
+      'waiting_for_payment' ||
+      'unassigned' ||
+      'rescheduled' =>
+        0,
+      'confirmed' || 'reviewed' => 1,
+      'assigned' || 'received' || 'accepted' => 1,
+      'on_the_way' || 'arrived' || 'en_route' => 2,
+      'in_progress' ||
+      'awaiting_verification' ||
+      'verified' ||
+      'feedback_pending' ||
+      'feedback_received' ||
+      'rework_requested' ||
+      'follow_up_required' =>
+        3,
+      'completed' || 'closed' => 4,
+      _ => 0,
+    };
 
     return Scaffold(
-      backgroundColor: AppColors.background,
+      backgroundColor: Colors.white,
       appBar: AppBar(
-        title: const Text('Live Technician Tracking'),
+        title: const Text(
+          'Live Tracking',
+          style: TextStyle(
+            color: AppColors.navy,
+            fontWeight: FontWeight.w800,
+            fontSize: 18,
+          ),
+        ),
+        backgroundColor: Colors.white,
+        elevation: 0,
+        leading: IconButton(
+          icon: const Icon(Icons.arrow_back_rounded, color: AppColors.navy),
+          onPressed: () => context.pop(),
+        ),
         actions: [
           Container(
             margin: const EdgeInsets.only(right: 16),
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
             decoration: BoxDecoration(
               color: tracking.isLiveWs
-                  ? AppColors.surfaceVariant
-                  : AppColors.warningLight,
+                  ? const Color(0xFFF0FDF4)
+                  : const Color(0xFFFEF3C7),
               borderRadius: BorderRadius.circular(20),
+              border: Border.all(
+                color: tracking.isLiveWs
+                    ? AppColors.primary
+                    : const Color(0xFFF59E0B),
+                width: 0.8,
+              ),
             ),
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
                 Container(
-                  width: 8,
-                  height: 8,
+                  width: 7,
+                  height: 7,
                   decoration: BoxDecoration(
                     color: tracking.isLiveWs
-                        ? AppColors.success
-                        : AppColors.warning,
+                        ? AppColors.primary
+                        : const Color(0xFFF59E0B),
                     shape: BoxShape.circle,
                   ),
                 ),
                 const SizedBox(width: 6),
                 Text(
-                  tracking.isLiveWs ? 'LIVE WS' : 'POLLING',
+                  tracking.isLiveWs ? 'LIVE GPS' : 'SYNCING',
                   style: TextStyle(
                     fontSize: 10,
-                    fontWeight: FontWeight.bold,
+                    fontWeight: FontWeight.w800,
                     color: tracking.isLiveWs
-                        ? AppColors.primaryDark
-                        : AppColors.warning,
+                        ? AppColors.primary
+                        : const Color(0xFF92400E),
                   ),
                 ),
               ],
@@ -84,12 +173,38 @@ class _LiveTrackingScreenState extends ConsumerState<LiveTrackingScreen> {
       ),
       body: Column(
         children: [
-          // ── 1. Map / Route Visualizer Canvas ──────────────────────────────
+          // ── 1. Map Visualizer Canvas ──
           Expanded(
-            flex: 5,
+            flex: 4,
             child: Stack(
               children: [
-                if (!_mapError)
+                if (!hasLiveData)
+                  // Fixed 2026-08-27: previously a fake pin at a hardcoded
+                  // Bangalore coordinate was drawn here (and labeled "LIVE
+                  // GPS") even when no real technician position had ever
+                  // arrived. Show an honest waiting state instead.
+                  Container(
+                    color: const Color(0xFFF1F5F9),
+                    child: Center(
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const CircularProgressIndicator(strokeWidth: 2.5),
+                          const SizedBox(height: 16),
+                          Text(
+                            tracking.statusMessage,
+                            textAlign: TextAlign.center,
+                            style: const TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w600,
+                              color: AppColors.textSecondary,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  )
+                else if (!_mapError)
                   GoogleMap(
                     initialCameraPosition: CameraPosition(
                       target: techPos,
@@ -106,56 +221,53 @@ class _LiveTrackingScreenState extends ConsumerState<LiveTrackingScreen> {
                           BitmapDescriptor.hueOrange,
                         ),
                         infoWindow: InfoWindow(
-                          title: tracking.technicianName ?? 'Technician',
+                          title: technicianName ?? 'Technician',
                           snippet: '${tracking.etaMinutes} mins away',
                         ),
                       ),
-                      Marker(
-                        markerId: const MarkerId('destination'),
-                        position: destPos,
-                        icon: BitmapDescriptor.defaultMarkerWithHue(
-                          BitmapDescriptor.hueGreen,
+                      if (destPos != null)
+                        Marker(
+                          markerId: const MarkerId('destination'),
+                          position: destPos,
+                          icon: BitmapDescriptor.defaultMarkerWithHue(
+                            BitmapDescriptor.hueGreen,
+                          ),
+                          infoWindow: const InfoWindow(
+                            title: 'Service Address',
+                            snippet: 'Your scheduled service location',
+                          ),
                         ),
-                        infoWindow: const InfoWindow(
-                          title: 'Service Address',
-                          snippet: 'Your scheduled service location',
-                        ),
-                      ),
                     },
                     polylines: {
-                      Polyline(
-                        polylineId: const PolylineId('route'),
-                        points: [techPos, destPos],
-                        color: AppColors.primary,
-                        width: 4,
-                      ),
+                      if (destPos != null)
+                        Polyline(
+                          polylineId: const PolylineId('route'),
+                          points: [techPos, destPos],
+                          color: AppColors.primary,
+                          width: 4,
+                        ),
                     },
                     myLocationButtonEnabled: false,
                     zoomControlsEnabled: false,
                   )
                 else
                   Container(
-                    color: const Color(0xFFE5E7EB),
+                    color: const Color(0xFFF1F5F9),
                     child: Stack(
                       children: [
                         Positioned.fill(
-                          child: CustomPaint(
-                            painter: _MapGridPainter(),
-                          ),
+                          child: CustomPaint(painter: _MapGridPainter()),
                         ),
                         Positioned.fill(
-                          child: CustomPaint(
-                            painter: _RouteLinePainter(),
-                          ),
+                          child: CustomPaint(painter: _RouteLinePainter()),
                         ),
                         const Positioned(
                           right: 48,
                           top: 60,
                           child: _MapPin(
                             label: 'Your Location',
-                            icon: Icons.home,
+                            icon: Icons.home_rounded,
                             color: AppColors.primary,
-                            isDestination: true,
                           ),
                         ),
                         Positioned(
@@ -163,31 +275,28 @@ class _LiveTrackingScreenState extends ConsumerState<LiveTrackingScreen> {
                           bottom: 80,
                           child: _MapPin(
                             label: tracking.technicianName ?? 'Technician',
-                            icon: Icons.delivery_dining,
-                            color: AppColors.accent,
-                            isDestination: false,
+                            icon: Icons.two_wheeler_rounded,
+                            color: AppColors.navy,
                           ),
                         ),
                       ],
                     ),
                   ),
 
-                // Floating ETA Badge
+                // Floating ETA Banner
                 Positioned(
-                  top: 16,
+                  top: 14,
                   left: 20,
                   right: 20,
                   child: Container(
                     padding: const EdgeInsets.symmetric(
-                      horizontal: 16,
-                      vertical: 12,
-                    ),
+                        horizontal: 16, vertical: 12),
                     decoration: BoxDecoration(
-                      color: AppColors.surface,
+                      color: Colors.white,
                       borderRadius: BorderRadius.circular(16),
                       boxShadow: [
                         BoxShadow(
-                          color: Colors.black.withValues(alpha: 0.1),
+                          color: Colors.black.withValues(alpha: 0.08),
                           blurRadius: 12,
                           offset: const Offset(0, 4),
                         ),
@@ -198,11 +307,11 @@ class _LiveTrackingScreenState extends ConsumerState<LiveTrackingScreen> {
                         Container(
                           padding: const EdgeInsets.all(8),
                           decoration: BoxDecoration(
-                            color: AppColors.surfaceVariant,
+                            color: AppColors.primaryLight,
                             borderRadius: BorderRadius.circular(10),
                           ),
                           child: const Icon(
-                            Icons.access_time_filled,
+                            Icons.schedule_rounded,
                             color: AppColors.primary,
                             size: 20,
                           ),
@@ -212,19 +321,20 @@ class _LiveTrackingScreenState extends ConsumerState<LiveTrackingScreen> {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Text(
+                              const Text(
                                 'Estimated Arrival',
                                 style: TextStyle(
                                   fontSize: 11,
                                   color: AppColors.textSecondary,
+                                  fontWeight: FontWeight.w500,
                                 ),
                               ),
                               Text(
                                 '${tracking.etaMinutes} mins away',
                                 style: const TextStyle(
                                   fontSize: 16,
-                                  fontWeight: FontWeight.bold,
-                                  color: AppColors.textPrimary,
+                                  fontWeight: FontWeight.w900,
+                                  color: AppColors.navy,
                                 ),
                               ),
                             ],
@@ -232,19 +342,17 @@ class _LiveTrackingScreenState extends ConsumerState<LiveTrackingScreen> {
                         ),
                         Container(
                           padding: const EdgeInsets.symmetric(
-                            horizontal: 8,
-                            vertical: 4,
-                          ),
+                              horizontal: 8, vertical: 4),
                           decoration: BoxDecoration(
-                            color: AppColors.chipEssentialBg,
+                            color: const Color(0xFFF0FDF4),
                             borderRadius: BorderRadius.circular(6),
                           ),
                           child: const Text(
-                            'EN ROUTE',
+                            'ON TIME',
                             style: TextStyle(
                               fontSize: 10,
-                              fontWeight: FontWeight.bold,
-                              color: AppColors.chipEssentialText,
+                              fontWeight: FontWeight.w800,
+                              color: AppColors.primary,
                             ),
                           ),
                         ),
@@ -256,131 +364,317 @@ class _LiveTrackingScreenState extends ConsumerState<LiveTrackingScreen> {
             ),
           ),
 
-          // ── 2. Technician Card & Actions Bottom Sheet ─────────────────────
-          Container(
-            padding: const EdgeInsets.fromLTRB(20, 20, 20, 32),
-            decoration: BoxDecoration(
-              color: AppColors.surface,
-              borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
-              boxShadow: [
-                BoxShadow(
-                  color: Colors.black.withValues(alpha: 0.08),
-                  blurRadius: 16,
-                  offset: const Offset(0, -6),
-                ),
-              ],
-            ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                // Status message
-                Text(
-                  tracking.statusMessage,
-                  style: theme.textTheme.titleMedium?.copyWith(
-                    fontWeight: FontWeight.bold,
+          // ── 2. Technician Card & Timeline Bottom Sheet ──
+          Expanded(
+            flex: 6,
+            child: Container(
+              width: double.infinity,
+              padding: const EdgeInsets.fromLTRB(20, 20, 20, 24),
+              decoration: const BoxDecoration(
+                color: Colors.white,
+                borderRadius:
+                    BorderRadius.vertical(top: Radius.circular(24)),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black12,
+                    blurRadius: 16,
+                    offset: Offset(0, -6),
                   ),
-                ),
-                const SizedBox(height: 16),
-
-                // Technician profile row
-                Row(
+                ],
+              ),
+              child: SingleChildScrollView(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    CircleAvatar(
-                      radius: 26,
-                      backgroundColor: AppColors.primary,
-                      child: Text(
-                        (tracking.technicianName != null &&
-                                tracking.technicianName!.isNotEmpty)
-                            ? tracking.technicianName![0].toUpperCase()
-                            : 'T',
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 20,
-                          fontWeight: FontWeight.bold,
-                        ),
+                    // Start OTP Banner
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFFEF3C7),
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(
+                            color: const Color(0xFFFDE68A), width: 0.8),
                       ),
-                    ),
-                    const SizedBox(width: 14),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
+                      child: const Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
                         children: [
+                          Icon(Icons.key_rounded,
+                              size: 16, color: Color(0xFF92400E)),
+                          SizedBox(width: 8),
                           Text(
-                            tracking.technicianName ?? 'Verified Professional',
-                            style: const TextStyle(
-                              fontWeight: FontWeight.bold,
-                              fontSize: 15,
+                            'Share Start OTP with technician upon arrival',
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w700,
+                              color: Color(0xFF92400E),
                             ),
-                          ),
-                          const SizedBox(height: 2),
-                          const Row(
-                            children: [
-                              Icon(
-                                Icons.verified_user,
-                                size: 14,
-                                color: AppColors.primary,
-                              ),
-                              SizedBox(width: 4),
-                              Text(
-                                'Background Verified • CalServices Partner',
-                                style: TextStyle(
-                                  fontSize: 11,
-                                  color: AppColors.textSecondary,
-                                ),
-                              ),
-                            ],
                           ),
                         ],
                       ),
                     ),
-                  ],
-                ),
 
-                const SizedBox(height: 20),
+                    const SizedBox(height: 16),
 
-                // Action buttons: Call & Help
-                Row(
-                  children: [
-                    Expanded(
-                      flex: 2,
-                      child: FilledButton.icon(
-                        onPressed: () {
-                          final phone = tracking.technicianPhone ?? '1800123456';
-                          launchUrl(Uri.parse('tel:$phone'));
-                        },
-                        icon: const Icon(Icons.call),
-                        label: const Text('Call Technician'),
+                    // Technician Card
+                    Container(
+                      padding: const EdgeInsets.all(14),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFF8FAFC),
+                        borderRadius: BorderRadius.circular(16),
+                        border:
+                            Border.all(color: AppColors.border, width: 0.8),
                       ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      flex: 1,
-                      child: OutlinedButton.icon(
-                        style: OutlinedButton.styleFrom(
-                          foregroundColor: AppColors.error,
-                          side: const BorderSide(color: AppColors.errorLight),
-                        ),
-                        onPressed: () {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(
-                              content: Text(
-                                'Emergency Support Alert sent to CalServices response team.',
-                              ),
-                              backgroundColor: AppColors.error,
+                      child: Row(
+                        children: [
+                          ClipOval(
+                            child: (technicianPhoto != null && technicianPhoto.isNotEmpty)
+                                ? CachedNetworkImage(
+                                    imageUrl: technicianPhoto,
+                                    width: 48,
+                                    height: 48,
+                                    fit: BoxFit.cover,
+                                    placeholder: (context, url) => _TechAvatarFallback(
+                                        name: technicianName),
+                                    errorWidget: (context, url, error) =>
+                                        _TechAvatarFallback(name: technicianName),
+                                  )
+                                : _TechAvatarFallback(name: technicianName),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  // Fixed 2026-08-27: no more "Verified
+                                  // Professional" placeholder identity — if
+                                  // neither the booking nor the live feed
+                                  // has a name yet, say so plainly instead
+                                  // of implying a specific person is known.
+                                  technicianName ?? 'Technician not yet assigned',
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.w800,
+                                    fontSize: 14.5,
+                                    color: AppColors.navy,
+                                  ),
+                                ),
+                                // Only shown when the backend actually sent a
+                                // rating — never the old hardcoded "4.9 (420+
+                                // services)" shown for every technician.
+                                if (technicianRating != null) ...[
+                                  const SizedBox(height: 2),
+                                  Row(
+                                    children: [
+                                      const Icon(Icons.star_rounded,
+                                          size: 15, color: AppColors.star),
+                                      const SizedBox(width: 3),
+                                      Text(
+                                        technicianJobsCount != null
+                                            ? '${technicianRating.toStringAsFixed(1)} ($technicianJobsCount+ services)'
+                                            : technicianRating.toStringAsFixed(1),
+                                        style: const TextStyle(
+                                          fontSize: 11.5,
+                                          fontWeight: FontWeight.w600,
+                                          color: AppColors.textSecondary,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ],
+                              ],
                             ),
-                          );
-                        },
-                        icon: const Icon(Icons.emergency_outlined, size: 18),
-                        label: const Text('Help'),
+                          ),
+                          // Call Button — only shown with a real technician
+                          // number. Fixed 2026-08-27: this previously fell
+                          // back to a hardcoded support number ('1800123456')
+                          // and dialed it silently as if it were the
+                          // technician's own line.
+                          if (technicianPhone != null && technicianPhone.isNotEmpty)
+                            IconButton(
+                              onPressed: () {
+                                launchUrl(Uri.parse('tel:$technicianPhone'));
+                              },
+                              icon: Container(
+                                padding: const EdgeInsets.all(8),
+                                decoration: const BoxDecoration(
+                                  color: AppColors.primary,
+                                  shape: BoxShape.circle,
+                                ),
+                                child: const Icon(Icons.call_rounded,
+                                    color: Colors.white, size: 18),
+                              ),
+                            ),
+                        ],
                       ),
+                    ),
+
+                    const SizedBox(height: 20),
+
+                    // Progress Timeline
+                    const Text(
+                      'Service Status',
+                      style: TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w800,
+                        color: AppColors.navy,
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+
+                    _TimelineStep(
+                      title: 'Booking Confirmed',
+                      subtitle: 'Your request has been placed',
+                      isCompleted: currentStep > 0,
+                      isActive: currentStep == 0,
+                    ),
+                    _TimelineStep(
+                      title: 'Technician Assigned',
+                      subtitle: 'Expert professional allocated',
+                      isCompleted: currentStep > 1,
+                      isActive: currentStep == 1,
+                    ),
+                    _TimelineStep(
+                      title: 'On the Way',
+                      subtitle: 'Technician is en route to your address',
+                      isCompleted: currentStep > 2,
+                      isActive: currentStep == 2,
+                    ),
+                    _TimelineStep(
+                      title: 'Service in Progress',
+                      subtitle: 'OTP verification & work begins',
+                      isCompleted: currentStep > 3,
+                      isActive: currentStep == 3,
+                    ),
+                    _TimelineStep(
+                      title: 'Completed',
+                      subtitle: 'Service finished & final invoice',
+                      isCompleted: currentStep >= 4,
+                      isActive: currentStep == 4,
+                      isLast: true,
                     ),
                   ],
                 ),
-              ],
+              ),
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _TimelineStep extends StatelessWidget {
+  const _TimelineStep({
+    required this.title,
+    required this.subtitle,
+    required this.isCompleted,
+    required this.isActive,
+    this.isLast = false,
+  });
+
+  final String title;
+  final String subtitle;
+  final bool isCompleted;
+  final bool isActive;
+  final bool isLast;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Column(
+          children: [
+            Container(
+              width: 22,
+              height: 22,
+              decoration: BoxDecoration(
+                color: isCompleted
+                    ? AppColors.primary
+                    : (isActive ? AppColors.navy : const Color(0xFFE2E8F0)),
+                shape: BoxShape.circle,
+              ),
+              child: Center(
+                child: isCompleted
+                    ? const Icon(Icons.check_rounded,
+                        size: 14, color: Colors.white)
+                    : (isActive
+                        ? Container(
+                            width: 8,
+                            height: 8,
+                            decoration: const BoxDecoration(
+                              color: Colors.white,
+                              shape: BoxShape.circle,
+                            ),
+                          )
+                        : null),
+              ),
+            ),
+            if (!isLast)
+              Container(
+                width: 2,
+                height: 32,
+                color: isCompleted
+                    ? AppColors.primary
+                    : const Color(0xFFE2E8F0),
+              ),
+          ],
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                title,
+                style: TextStyle(
+                  fontSize: 13.5,
+                  fontWeight: FontWeight.w700,
+                  color: isCompleted || isActive
+                      ? AppColors.navy
+                      : AppColors.textSecondary,
+                ),
+              ),
+              Text(
+                subtitle,
+                style: const TextStyle(
+                  fontSize: 11.5,
+                  color: AppColors.textSecondary,
+                ),
+              ),
+              if (!isLast) const SizedBox(height: 14),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _TechAvatarFallback extends StatelessWidget {
+  const _TechAvatarFallback({this.name});
+
+  final String? name;
+
+  @override
+  Widget build(BuildContext context) {
+    final initial = (name != null && name!.trim().isNotEmpty)
+        ? name!.trim()[0].toUpperCase()
+        : 'T';
+    return Container(
+      width: 48,
+      height: 48,
+      color: AppColors.navy,
+      child: Center(
+        child: Text(
+          initial,
+          style: const TextStyle(
+            color: Colors.white,
+            fontSize: 18,
+            fontWeight: FontWeight.w800,
+          ),
+        ),
       ),
     );
   }
@@ -391,13 +685,11 @@ class _MapPin extends StatelessWidget {
     required this.label,
     required this.icon,
     required this.color,
-    required this.isDestination,
   });
 
   final String label;
   final IconData icon;
   final Color color;
-  final bool isDestination;
 
   @override
   Widget build(BuildContext context) {
@@ -487,3 +779,4 @@ class _RouteLinePainter extends CustomPainter {
   @override
   bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }
+

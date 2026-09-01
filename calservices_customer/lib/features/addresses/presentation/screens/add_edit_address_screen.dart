@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:geocoding/geocoding.dart';
+import 'package:geolocator/geolocator.dart';
 import 'package:go_router/go_router.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 
@@ -28,11 +30,13 @@ class _AddEditAddressScreenState extends ConsumerState<AddEditAddressScreen> {
   late final TextEditingController _line2Controller;
   late final TextEditingController _landmarkController;
   late final TextEditingController _cityController;
+  late final TextEditingController _stateController;
   late final TextEditingController _pincodeController;
 
   String _addressType = 'home';
   bool _isDefault = false;
   bool _isLoading = false;
+  bool _isLocating = false;
 
   double _currentLat = 12.754598;
   double _currentLng = 77.834477;
@@ -46,6 +50,7 @@ class _AddEditAddressScreenState extends ConsumerState<AddEditAddressScreen> {
     _line2Controller = TextEditingController(text: addr?.addressLine2 ?? '');
     _landmarkController = TextEditingController(text: addr?.landmark ?? '');
     _cityController = TextEditingController(text: addr?.city ?? 'Hosur');
+    _stateController = TextEditingController(text: addr?.state ?? 'Tamil Nadu');
     _pincodeController = TextEditingController(text: addr?.postalCode ?? '635109');
     _addressType = addr?.addressType ?? 'home';
     _isDefault = addr?.isDefault ?? false;
@@ -60,8 +65,111 @@ class _AddEditAddressScreenState extends ConsumerState<AddEditAddressScreen> {
     _line2Controller.dispose();
     _landmarkController.dispose();
     _cityController.dispose();
+    _stateController.dispose();
     _pincodeController.dispose();
     super.dispose();
+  }
+
+  // ── Use current location ──────────────────────────────────────────────────
+  // Added 2026-08-27: previously there was no way to auto-fill this form from
+  // the device's actual GPS position — every address had to be typed and
+  // pinned by hand. This fetches the real device location (with proper
+  // permission handling) and reverse-geocodes it into the address fields,
+  // instead of leaving them at the hardcoded Hosur default.
+  Future<void> _handleUseCurrentLocation() async {
+    setState(() => _isLocating = true);
+    try {
+      final serviceEnabled = await Geolocator.isLocationServiceEnabled();
+      if (!serviceEnabled) {
+        _showLocationError(
+          'Location services are turned off. Please enable GPS and try again.',
+        );
+        return;
+      }
+
+      var permission = await Geolocator.checkPermission();
+      if (permission == LocationPermission.denied) {
+        permission = await Geolocator.requestPermission();
+        if (permission == LocationPermission.denied) {
+          _showLocationError('Location permission was denied.');
+          return;
+        }
+      }
+      if (permission == LocationPermission.deniedForever) {
+        _showLocationError(
+          'Location permission is permanently denied. Enable it from app settings.',
+        );
+        return;
+      }
+
+      final position = await Geolocator.getCurrentPosition(
+        locationSettings: const LocationSettings(
+          accuracy: LocationAccuracy.high,
+          timeLimit: Duration(seconds: 15),
+        ),
+      );
+
+      if (!mounted) return;
+      setState(() {
+        _currentLat = position.latitude;
+        _currentLng = position.longitude;
+      });
+      _mapController?.animateCamera(
+        CameraUpdate.newLatLng(LatLng(position.latitude, position.longitude)),
+      );
+
+      // Reverse-geocode the coordinates into address fields. Best-effort:
+      // if this fails (no network, unsupported platform, no result), the
+      // pinned coordinates are still saved — only the text fields are left
+      // for the customer to fill in manually.
+      try {
+        final placemarks = await placemarkFromCoordinates(
+          position.latitude,
+          position.longitude,
+        );
+        if (placemarks.isNotEmpty) {
+          final p = placemarks.first;
+          final streetBits = [p.street, p.subLocality]
+              .where((s) => s != null && s.trim().isNotEmpty)
+              .join(', ');
+          if (streetBits.isNotEmpty && _line2Controller.text.trim().isEmpty) {
+            _line2Controller.text = streetBits;
+          }
+          if ((p.locality ?? '').trim().isNotEmpty) {
+            _cityController.text = p.locality!.trim();
+          }
+          if ((p.administrativeArea ?? '').trim().isNotEmpty) {
+            _stateController.text = p.administrativeArea!.trim();
+          }
+          if ((p.postalCode ?? '').trim().isNotEmpty) {
+            _pincodeController.text = p.postalCode!.trim();
+          }
+        }
+      } catch (_) {
+        // Reverse geocoding is best-effort — coordinates above are already set.
+      }
+
+      if (mounted) {
+        setState(() {});
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Location detected. Please confirm the details below.'),
+            backgroundColor: AppColors.success,
+          ),
+        );
+      }
+    } catch (e) {
+      _showLocationError('Could not detect your location. Please try again.');
+    } finally {
+      if (mounted) setState(() => _isLocating = false);
+    }
+  }
+
+  void _showLocationError(String message) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(message), backgroundColor: AppColors.error),
+    );
   }
 
   Future<void> _handleSave() async {
@@ -79,6 +187,7 @@ class _AddEditAddressScreenState extends ConsumerState<AddEditAddressScreen> {
           ? null
           : _landmarkController.text.trim(),
       city: _cityController.text.trim(),
+      state: _stateController.text.trim(),
       postalCode: _pincodeController.text.trim(),
       addressType: _addressType,
       latitude: _currentLat,
@@ -206,6 +315,35 @@ class _AddEditAddressScreenState extends ConsumerState<AddEditAddressScreen> {
                     ],
                   ),
                 ),
+                const SizedBox(height: 10),
+
+                // Use Current Location button — fetches real GPS coordinates
+                // and reverse-geocodes them into the fields below.
+                SizedBox(
+                  width: double.infinity,
+                  height: 44,
+                  child: OutlinedButton.icon(
+                    onPressed: _isLocating ? null : _handleUseCurrentLocation,
+                    icon: _isLocating
+                        ? const SizedBox(
+                            width: 16,
+                            height: 16,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : const Icon(Icons.my_location_rounded, size: 18),
+                    label: Text(
+                      _isLocating ? 'Detecting location...' : 'Use Current Location',
+                      style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
+                    ),
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: AppColors.primary,
+                      side: const BorderSide(color: AppColors.primary, width: 1.2),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                    ),
+                  ),
+                ),
                 const SizedBox(height: 20),
 
                 // Address Type Chips
@@ -284,12 +422,11 @@ class _AddEditAddressScreenState extends ConsumerState<AddEditAddressScreen> {
                 ),
                 const SizedBox(height: 16),
 
-                // City & Pincode Row
+                // City & State Row
                 Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Expanded(
-                      flex: 3,
                       child: TextFormField(
                         controller: _cityController,
                         decoration: const InputDecoration(
@@ -303,26 +440,38 @@ class _AddEditAddressScreenState extends ConsumerState<AddEditAddressScreen> {
                     ),
                     const SizedBox(width: 12),
                     Expanded(
-                      flex: 3,
                       child: TextFormField(
-                        controller: _pincodeController,
-                        keyboardType: TextInputType.number,
-                        maxLength: 6,
+                        controller: _stateController,
                         decoration: const InputDecoration(
-                          labelText: 'PIN Code *',
-                          counterText: '',
-                          prefixIcon: Icon(Icons.pin_drop_outlined),
+                          labelText: 'State *',
+                          prefixIcon: Icon(Icons.map_outlined),
                         ),
-                        onChanged: (v) => setState(() {}),
-                        validator: (v) {
-                          if (v == null || v.trim().length != 6) {
-                            return 'Enter 6-digit PIN';
-                          }
-                          return null;
-                        },
+                        validator: (v) => v == null || v.trim().isEmpty
+                            ? 'Required'
+                            : null,
                       ),
                     ),
                   ],
+                ),
+                const SizedBox(height: 16),
+
+                // Pincode
+                TextFormField(
+                  controller: _pincodeController,
+                  keyboardType: TextInputType.number,
+                  maxLength: 6,
+                  decoration: const InputDecoration(
+                    labelText: 'PIN Code *',
+                    counterText: '',
+                    prefixIcon: Icon(Icons.pin_drop_outlined),
+                  ),
+                  onChanged: (v) => setState(() {}),
+                  validator: (v) {
+                    if (v == null || v.trim().length != 6) {
+                      return 'Enter 6-digit PIN';
+                    }
+                    return null;
+                  },
                 ),
 
                 // Live Serviceability Status Banner

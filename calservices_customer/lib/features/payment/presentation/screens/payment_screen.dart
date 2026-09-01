@@ -8,8 +8,10 @@ import '../../../booking/domain/booking_providers.dart';
 import '../../domain/payment_controller.dart';
 import '../../domain/payment_models.dart';
 
-/// Screen for processing Razorpay payments (Advance deposit or Balance settlement).
-class PaymentScreen extends ConsumerWidget {
+/// Screen 16: Payment Options Screen
+/// Matches reference screen 16 with amount payable banner, selectable payment methods,
+/// Razorpay integration, 256-bit security seal, and sticky pay button.
+class PaymentScreen extends ConsumerStatefulWidget {
   const PaymentScreen({
     super.key,
     required this.bookingId,
@@ -20,36 +22,84 @@ class PaymentScreen extends ConsumerWidget {
   final String paymentType; // 'advance' | 'balance' | 'full'
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final theme = Theme.of(context);
-    final bookingAsync = ref.watch(bookingDetailProvider(bookingId));
+  ConsumerState<PaymentScreen> createState() => _PaymentScreenState();
+}
+
+class _PaymentScreenState extends ConsumerState<PaymentScreen> {
+  int _selectedMethodIndex = 0;
+
+  final List<_PaymentMethodOption> _paymentMethods = const [
+    _PaymentMethodOption(
+      title: 'UPI (GPay / PhonePe / Paytm)',
+      subtitle: 'Instant payment via any UPI app',
+      icon: Icons.account_balance_wallet_rounded,
+    ),
+    _PaymentMethodOption(
+      title: 'Credit / Debit Cards',
+      subtitle: 'Visa, Mastercard, RuPay, Maestro',
+      icon: Icons.credit_card_rounded,
+    ),
+    _PaymentMethodOption(
+      title: 'Net Banking',
+      subtitle: 'All Indian banks supported',
+      icon: Icons.account_balance_rounded,
+    ),
+    _PaymentMethodOption(
+      title: 'Pay After Service (Cash / UPI)',
+      subtitle: 'Pay directly to technician upon completion',
+      icon: Icons.payments_rounded,
+    ),
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    final bookingAsync = ref.watch(bookingDetailProvider(widget.bookingId));
     final paymentState = ref.watch(paymentControllerProvider);
 
-    // Listen for payment success / failure
+    // Listen for payment events
     ref.listen(paymentControllerProvider, (previous, next) {
       if (next is PaymentSuccess) {
         showDialog<void>(
           context: context,
           barrierDismissible: false,
           builder: (ctx) => AlertDialog(
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(20),
+            ),
             title: const Row(
               children: [
-                Icon(Icons.check_circle, color: AppColors.success),
-                SizedBox(width: 8),
-                Text('Payment Successful!'),
+                Icon(Icons.check_circle, color: AppColors.primary, size: 28),
+                SizedBox(width: 10),
+                Text(
+                  'Payment Successful',
+                  style: TextStyle(
+                    fontWeight: FontWeight.w800,
+                    fontSize: 18,
+                    color: AppColors.navy,
+                  ),
+                ),
               ],
             ),
             content: Text(
-              'Your payment of ₹${next.paymentId.isNotEmpty ? "" : ""} has been received successfully.\n\nTransaction ID: ${next.paymentId}',
-              style: const TextStyle(fontSize: 13),
+              'Your payment has been received successfully.\n\nTransaction ID: ${next.paymentId}',
+              style: const TextStyle(fontSize: 13, height: 1.4),
             ),
             actions: [
-              FilledButton(
-                onPressed: () {
-                  Navigator.pop(ctx);
-                  context.go('/bookings/$bookingId');
-                },
-                child: const Text('View Booking'),
+              SizedBox(
+                width: double.infinity,
+                child: ElevatedButton(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: AppColors.primary,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                  ),
+                  onPressed: () {
+                    Navigator.pop(ctx);
+                    context.go('/bookings/${widget.bookingId}');
+                  },
+                  child: const Text('View Booking'),
+                ),
               ),
             ],
           ),
@@ -59,306 +109,310 @@ class PaymentScreen extends ConsumerWidget {
           SnackBar(
             content: Text(next.errorMessage),
             backgroundColor: AppColors.error,
-            action: SnackBarAction(
-              label: 'Retry',
-              textColor: Colors.white,
-              onPressed: () {
-                final booking = bookingAsync.valueOrNull;
-                if (booking != null) {
-                  final amount = paymentType == 'advance'
-                      ? booking.advanceAmount
-                      : booking.balanceAmount;
-                  ref.read(paymentControllerProvider.notifier).startPayment(
-                        booking: booking,
-                        amount: amount,
-                        paymentType: paymentType,
-                      );
-                }
-              },
-            ),
           ),
         );
       }
     });
 
     return Scaffold(
-      backgroundColor: AppColors.background,
+      backgroundColor: Colors.white,
       appBar: AppBar(
-        title: Text(
-          paymentType == 'advance' ? 'Pay Booking Advance' : 'Pay Remaining Balance',
+        title: const Text(
+          'Payment Options',
+          style: TextStyle(
+            color: AppColors.navy,
+            fontWeight: FontWeight.w800,
+            fontSize: 18,
+          ),
+        ),
+        backgroundColor: Colors.white,
+        elevation: 0,
+        leading: IconButton(
+          icon: const Icon(Icons.arrow_back_rounded, color: AppColors.navy),
+          onPressed: () => context.pop(),
         ),
       ),
       body: bookingAsync.when(
-        loading: () => const Padding(
-          padding: EdgeInsets.all(20),
-          child: Column(
-            children: [
-              ShimmerCard(height: 140),
-              SizedBox(height: 16),
-              ShimmerCard(height: 180),
-            ],
-          ),
-        ),
+        loading: () => const Center(child: CircularProgressIndicator()),
         error: (err, stackTrace) => ErrorStateWidget(
           message: err.toString(),
-          onRetry: () => ref.refresh(bookingDetailProvider(bookingId)),
+          onRetry: () =>
+              ref.refresh(bookingDetailProvider(widget.bookingId)),
         ),
         data: (booking) {
-          final amount = paymentType == 'advance'
+          final amount = widget.paymentType == 'advance'
               ? booking.advanceAmount
-              : (paymentType == 'balance' ? booking.balanceAmount : booking.totalAmount);
+              : (widget.paymentType == 'balance'
+                  ? booking.balanceAmount
+                  : booking.totalAmount);
 
-          return Stack(
-            children: [
-              SingleChildScrollView(
-                padding: const EdgeInsets.all(20),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    // ── Amount Card ─────────────────────────────────────────
-                    Card(
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(16),
-                        side: const BorderSide(color: AppColors.border, width: 0.5),
-                      ),
-                      child: Padding(
-                        padding: const EdgeInsets.all(20),
-                        child: Column(
-                          children: [
-                            Text(
-                              paymentType == 'advance'
-                                  ? 'Advance Deposit Payable'
-                                  : 'Remaining Balance Payable',
-                              style: const TextStyle(
-                                fontSize: 13,
-                                color: AppColors.textSecondary,
-                              ),
-                            ),
-                            const SizedBox(height: 8),
-                            Text(
-                              '₹$amount',
-                              style: theme.textTheme.displayMedium?.copyWith(
-                                color: AppColors.primary,
-                                fontWeight: FontWeight.bold,
-                              ),
-                            ),
-                            const SizedBox(height: 12),
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 12,
-                                vertical: 6,
-                              ),
-                              decoration: BoxDecoration(
-                                color: AppColors.surfaceVariant,
-                                borderRadius: BorderRadius.circular(8),
-                              ),
-                              child: Text(
-                                'Booking Ref: ${booking.requestId}',
-                                style: const TextStyle(
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w600,
-                                  color: AppColors.primaryDark,
-                                ),
-                              ),
-                            ),
-                          ],
+          return SingleChildScrollView(
+            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                // ── Total Amount Card ──
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(20),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFF8FAFC),
+                    borderRadius: BorderRadius.circular(18),
+                    border: Border.all(color: AppColors.border, width: 0.8),
+                  ),
+                  child: Column(
+                    children: [
+                      Text(
+                        widget.paymentType == 'advance'
+                            ? 'Advance Deposit Payable'
+                            : 'Total Amount Payable',
+                        style: const TextStyle(
+                          fontSize: 13,
+                          color: AppColors.textSecondary,
+                          fontWeight: FontWeight.w500,
                         ),
                       ),
-                    ),
-
-                    const SizedBox(height: 20),
-
-                    // ── Booking Summary Breakdown ───────────────────────────
-                    Card(
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(16),
-                        side: const BorderSide(color: AppColors.border, width: 0.5),
-                      ),
-                      child: Padding(
-                        padding: const EdgeInsets.all(16),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              'Payment Breakdown',
-                              style: theme.textTheme.titleSmall?.copyWith(
-                                fontWeight: FontWeight.bold,
-                              ),
-                            ),
-                            const SizedBox(height: 14),
-                            _SummaryRow(
-                              label: 'Total Service Value',
-                              value: '₹${booking.totalAmount}',
-                            ),
-                            const SizedBox(height: 8),
-                            _SummaryRow(
-                              label: 'Advance Deposit',
-                              value: '₹${booking.advanceAmount}',
-                            ),
-                            const SizedBox(height: 8),
-                            _SummaryRow(
-                              label: 'Balance after service',
-                              value: '₹${booking.balanceAmount}',
-                            ),
-                          ],
+                      const SizedBox(height: 6),
+                      Text(
+                        '₹$amount',
+                        style: const TextStyle(
+                          fontSize: 32,
+                          fontWeight: FontWeight.w900,
+                          color: AppColors.navy,
                         ),
                       ),
-                    ),
-
-                    const SizedBox(height: 20),
-
-                    // ── Supported Gateways / Security Guarantee ─────────────
-                    Container(
-                      padding: const EdgeInsets.all(16),
-                      decoration: BoxDecoration(
-                        color: AppColors.surface,
-                        borderRadius: BorderRadius.circular(16),
-                        border: Border.all(color: AppColors.border, width: 0.5),
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          const Row(
-                            children: [
-                              Icon(
-                                Icons.lock_outline,
-                                color: AppColors.primary,
-                                size: 18,
-                              ),
-                              SizedBox(width: 8),
-                              Text(
-                                '100% Secure Payment via Razorpay',
-                                style: TextStyle(
-                                  fontWeight: FontWeight.bold,
-                                  fontSize: 13,
-                                ),
-                              ),
-                            ],
+                      const SizedBox(height: 10),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 10, vertical: 4),
+                        decoration: BoxDecoration(
+                          color: AppColors.primaryLight,
+                          borderRadius: BorderRadius.circular(6),
+                        ),
+                        child: Text(
+                          'Booking ID: ${booking.requestId}',
+                          style: const TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w700,
+                            color: AppColors.primary,
                           ),
-                          const SizedBox(height: 12),
-                          Wrap(
-                            spacing: 8,
-                            runSpacing: 8,
-                            children: [
-                              'UPI (GPay, PhonePe, Paytm)',
-                              'Credit & Debit Cards',
-                              'NetBanking (50+ Banks)',
-                              'Wallets',
-                            ].map((method) {
-                              return Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 10,
-                                  vertical: 6,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: AppColors.surfaceVariant,
-                                  borderRadius: BorderRadius.circular(8),
-                                ),
-                                child: Text(
-                                  method,
-                                  style: const TextStyle(
-                                    fontSize: 11,
-                                    fontWeight: FontWeight.w500,
-                                    color: AppColors.primaryDark,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+
+                const SizedBox(height: 24),
+
+                // ── Select Payment Method ──
+                const Text(
+                  'Select Payment Method',
+                  style: TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w800,
+                    color: AppColors.navy,
+                  ),
+                ),
+                const SizedBox(height: 12),
+
+                ...List.generate(_paymentMethods.length, (index) {
+                  final method = _paymentMethods[index];
+                  final isSelected = _selectedMethodIndex == index;
+
+                  return GestureDetector(
+                    onTap: () =>
+                        setState(() => _selectedMethodIndex = index),
+                    child: Container(
+                      margin: const EdgeInsets.only(bottom: 12),
+                      padding: const EdgeInsets.all(14),
+                      decoration: BoxDecoration(
+                        color: isSelected
+                            ? const Color(0xFFF0FDF4)
+                            : Colors.white,
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(
+                          color: isSelected
+                              ? AppColors.primary
+                              : AppColors.border,
+                          width: isSelected ? 1.8 : 0.8,
+                        ),
+                      ),
+                      child: Row(
+                        children: [
+                          Container(
+                            padding: const EdgeInsets.all(10),
+                            decoration: BoxDecoration(
+                              color: isSelected
+                                  ? AppColors.primaryLight
+                                  : const Color(0xFFF1F5F9),
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                            child: Icon(
+                              method.icon,
+                              color: isSelected
+                                  ? AppColors.primary
+                                  : AppColors.navy,
+                              size: 20,
+                            ),
+                          ),
+                          const SizedBox(width: 14),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  method.title,
+                                  style: TextStyle(
+                                    fontSize: 14,
+                                    fontWeight: FontWeight.w700,
+                                    color: isSelected
+                                        ? AppColors.navy
+                                        : AppColors.textPrimary,
                                   ),
                                 ),
-                              );
-                            }).toList(),
+                                const SizedBox(height: 2),
+                                Text(
+                                  method.subtitle,
+                                  style: const TextStyle(
+                                    fontSize: 11.5,
+                                    color: AppColors.textSecondary,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          Icon(
+                            isSelected
+                                ? Icons.radio_button_checked_rounded
+                                : Icons.radio_button_off_rounded,
+                            color: isSelected
+                                ? AppColors.primary
+                                : AppColors.textHint,
+                            size: 20,
                           ),
                         ],
                       ),
                     ),
+                  );
+                }),
 
-                    const SizedBox(height: 32),
+                const SizedBox(height: 16),
 
-                    // ── Pay Now CTA ─────────────────────────────────────────
-                    FilledButton.icon(
-                      onPressed: paymentState is PaymentProcessing
-                          ? null
-                          : () {
-                              ref
-                                  .read(paymentControllerProvider.notifier)
-                                  .startPayment(
-                                    booking: booking,
-                                    amount: amount,
-                                    paymentType: paymentType,
-                                  );
-                            },
-                      icon: const Icon(Icons.payment),
-                      label: Text('Pay ₹$amount via Razorpay'),
-                    ),
-
-                    const SizedBox(height: 16),
-                    Center(
-                      child: TextButton(
-                        onPressed: () => context.pop(),
-                        child: const Text('Pay Later / Cancel'),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-
-              // Processing overlay
-              if (paymentState is PaymentProcessing) ...[
+                // ── 100% Secure Seal ──
                 Container(
-                  color: Colors.black.withValues(alpha: 0.5),
-                  child: Center(
-                    child: Card(
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(16),
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFF8FAFC),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: AppColors.border, width: 0.8),
+                  ),
+                  child: const Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Icon(
+                        Icons.verified_user_rounded,
+                        color: AppColors.primary,
+                        size: 18,
                       ),
-                      child: Padding(
-                        padding: const EdgeInsets.all(24),
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            const CircularProgressIndicator(
-                              color: AppColors.primary,
-                            ),
-                            const SizedBox(height: 16),
-                            Text(
-                              paymentState.statusMessage,
-                              style: const TextStyle(
-                                fontWeight: FontWeight.w600,
-                                fontSize: 14,
-                              ),
-                            ),
-                          ],
+                      SizedBox(width: 8),
+                      Text(
+                        '100% Safe & Secure 256-Bit Encrypted Payment',
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w600,
+                          color: AppColors.navy,
                         ),
                       ),
-                    ),
+                    ],
                   ),
                 ),
+
+                const SizedBox(height: 120),
               ],
-            ],
+            ),
           );
         },
+      ),
+
+      // ── Fixed Sticky Bottom Bar ──
+      bottomNavigationBar: Container(
+        padding: const EdgeInsets.fromLTRB(20, 14, 20, 28),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          border: const Border(
+            top: BorderSide(color: AppColors.border, width: 0.8),
+          ),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withValues(alpha: 0.04),
+              blurRadius: 10,
+              offset: const Offset(0, -4),
+            ),
+          ],
+        ),
+        child: SizedBox(
+          height: 52,
+          child: ElevatedButton(
+            onPressed: paymentState is PaymentProcessing
+                ? null
+                : () {
+                    final booking = bookingAsync.valueOrNull;
+                    if (booking != null) {
+                      final amount = widget.paymentType == 'advance'
+                          ? booking.advanceAmount
+                          : (widget.paymentType == 'balance'
+                              ? booking.balanceAmount
+                              : booking.totalAmount);
+
+                      ref
+                          .read(paymentControllerProvider.notifier)
+                          .startPayment(
+                            booking: booking,
+                            amount: amount,
+                            paymentType: widget.paymentType,
+                          );
+                    }
+                  },
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppColors.primary,
+              foregroundColor: Colors.white,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(16),
+              ),
+              elevation: 0,
+            ),
+            child: paymentState is PaymentProcessing
+                ? const SizedBox(
+                    height: 20,
+                    width: 20,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                      color: Colors.white,
+                    ),
+                  )
+                : const Text(
+                    'Proceed to Pay',
+                    style: TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+          ),
+        ),
       ),
     );
   }
 }
 
-class _SummaryRow extends StatelessWidget {
-  const _SummaryRow({required this.label, required this.value});
+class _PaymentMethodOption {
+  const _PaymentMethodOption({
+    required this.title,
+    required this.subtitle,
+    required this.icon,
+  });
 
-  final String label;
-  final String value;
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-      children: [
-        Text(
-          label,
-          style: const TextStyle(fontSize: 13, color: AppColors.textSecondary),
-        ),
-        Text(
-          value,
-          style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
-        ),
-      ],
-    );
-  }
+  final String title;
+  final String subtitle;
+  final IconData icon;
 }
+

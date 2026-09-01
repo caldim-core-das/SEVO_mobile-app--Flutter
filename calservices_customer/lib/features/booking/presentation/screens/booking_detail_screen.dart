@@ -191,30 +191,35 @@ class BookingDetailScreen extends ConsumerWidget {
                                         fontWeight: FontWeight.bold,
                                       ),
                                     ),
-                                    Row(
-                                      children: [
-                                        const Icon(
-                                          Icons.star_rounded,
-                                          size: 16,
-                                          color: AppColors.warning,
-                                        ),
-                                        const SizedBox(width: 2),
-                                        Text(
-                                          booking.technician!.rating.toStringAsFixed(1),
-                                          style: const TextStyle(
-                                            fontSize: 12,
-                                            fontWeight: FontWeight.bold,
+                                    // Only shown when the backend actually sent a
+                                    // rating/job count — never a made-up 4.9 (fixed
+                                    // 2026-08-27, see TechnicianInfo.rating).
+                                    if (booking.technician!.rating != null)
+                                      Row(
+                                        children: [
+                                          const Icon(
+                                            Icons.star_rounded,
+                                            size: 16,
+                                            color: AppColors.warning,
                                           ),
-                                        ),
-                                        Text(
-                                          ' (${booking.technician!.completedJobsCount} jobs completed)',
-                                          style: const TextStyle(
-                                            fontSize: 11,
-                                            color: AppColors.textSecondary,
+                                          const SizedBox(width: 2),
+                                          Text(
+                                            booking.technician!.rating!.toStringAsFixed(1),
+                                            style: const TextStyle(
+                                              fontSize: 12,
+                                              fontWeight: FontWeight.bold,
+                                            ),
                                           ),
-                                        ),
-                                      ],
-                                    ),
+                                          if (booking.technician!.completedJobsCount != null)
+                                            Text(
+                                              ' (${booking.technician!.completedJobsCount} jobs completed)',
+                                              style: const TextStyle(
+                                                fontSize: 11,
+                                                color: AppColors.textSecondary,
+                                              ),
+                                            ),
+                                        ],
+                                      ),
                                   ],
                                 ),
                               ),
@@ -243,7 +248,13 @@ class BookingDetailScreen extends ConsumerWidget {
                                   onPressed: () {
                                     final identifier =
                                         booking.trackingIdentifier ?? '${booking.id}';
-                                    context.push('/track/$identifier');
+                                    // Pass the full booking so the tracking
+                                    // screen can show the real assigned
+                                    // technician (name/phone/rating/photo)
+                                    // and real service address instead of
+                                    // depending solely on the live-location
+                                    // feed for that data.
+                                    context.push('/track/$identifier', extra: booking);
                                   },
                                   icon: const Icon(Icons.location_on, size: 16),
                                   label: const Text('Live Track'),
@@ -625,29 +636,54 @@ class _TimelineTracker extends StatelessWidget {
 
   final String currentStatus;
 
+  // Fixed 2026-08-27: the real ServiceRequest lifecycle has 23 statuses
+  // (backend/service_requests/state_machine.py), but this tracker only
+  // recognized 5 of them — every other real status (arrived, on_the_way,
+  // accepted, received, reviewed, unassigned, etc.) silently fell through
+  // to the default `_ => 0`, so a booking that had genuinely progressed to
+  // "arrived" still rendered as if it were freshly "Requested". Widened to
+  // a 6-step tracker covering every documented status, bucketed by how far
+  // along the job actually is.
   static const _steps = [
     ('new_request', 'Requested'),
     ('confirmed', 'Confirmed'),
     ('assigned', 'Assigned'),
+    ('on_the_way', 'On the Way'),
     ('in_progress', 'In Progress'),
     ('completed', 'Completed'),
   ];
 
+  static const _terminalStatuses = {'cancelled', 'refund_requested', 'rejected'};
+
   int get _currentIndex {
     return switch (currentStatus) {
-      'new_request' => 0,
-      'confirmed' => 1,
-      'assigned' => 2,
-      'in_progress' => 3,
-      'completed' => 4,
-      'cancelled' || 'refund_requested' => -1,
+      'draft' ||
+      'new_request' ||
+      'pending_payment' ||
+      'waiting_for_payment' ||
+      'rescheduled' ||
+      'unassigned' =>
+        0,
+      'confirmed' || 'reviewed' => 1,
+      'assigned' || 'received' || 'accepted' => 2,
+      'on_the_way' || 'arrived' => 3,
+      'in_progress' ||
+      'awaiting_verification' ||
+      'verified' ||
+      'feedback_pending' ||
+      'feedback_received' ||
+      'rework_requested' ||
+      'follow_up_required' =>
+        4,
+      'completed' || 'closed' => 5,
+      'cancelled' || 'refund_requested' || 'rejected' => -1,
       _ => 0,
     };
   }
 
   @override
   Widget build(BuildContext context) {
-    if (currentStatus == 'cancelled' || currentStatus == 'refund_requested') {
+    if (_terminalStatuses.contains(currentStatus)) {
       return Container(
         padding: const EdgeInsets.all(12),
         decoration: BoxDecoration(
@@ -661,7 +697,9 @@ class _TimelineTracker extends StatelessWidget {
             Text(
               currentStatus == 'refund_requested'
                   ? 'Booking Cancelled — Refund in Progress'
-                  : 'This booking has been cancelled',
+                  : currentStatus == 'rejected'
+                      ? 'This booking was rejected'
+                      : 'This booking has been cancelled',
               style: const TextStyle(
                 color: AppColors.error,
                 fontWeight: FontWeight.w600,

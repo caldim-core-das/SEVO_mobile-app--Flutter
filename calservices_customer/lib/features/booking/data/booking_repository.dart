@@ -1,3 +1,4 @@
+import 'package:decimal/decimal.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -19,9 +20,12 @@ class BookingRepository {
     required int addressId,
     required String scheduledDate,
     required String scheduledTimeSlot,
+    required Decimal totalAmount,
     String? specialInstructions,
     String? contactPhone,
     String? customerName,
+    double? latitude,
+    double? longitude,
   }) async {
     try {
       assert(items.isNotEmpty, 'Cannot create booking with empty items');
@@ -43,6 +47,12 @@ class BookingRepository {
         'service_id': firstItem.service.id,
         'issue_title': firstItem.service.title,
         'service_category': categoryId,
+        // The backend's create serializer stores whatever total_amount is
+        // submitted directly — it does NOT recompute it from cart_data at
+        // create time (that recompute only happens on the list/detail
+        // endpoints). Omitting this field is what was making the amount
+        // show as 0 right after booking.
+        'total_amount': totalAmount.toString(),
         if (contactPhone != null && contactPhone.isNotEmpty) ...{
           'phone': contactPhone,
           'contact_phone': contactPhone,
@@ -53,6 +63,15 @@ class BookingRepository {
           'description': specialInstructions,
           'notes': specialInstructions,
         },
+        // Fixed 2026-08-27: the booking-create call never sent coordinates at
+        // all. Confirmed against the live backend that ServiceRequest has its
+        // own dedicated latitude/longitude columns (separate from the
+        // technician's own lat/lng) which the create serializer accepts and
+        // stores directly — without this, every booking's location was
+        // silently stored as null, which would break proximity-based vendor
+        // allocation, initial map pin placement, and tracking ETA.
+        'latitude': ?latitude,
+        'longitude': ?longitude,
         'items': items.map((i) => i.toJson()).toList(),
         'cart_data': items
             .map((i) => {
@@ -66,14 +85,60 @@ class BookingRepository {
       };
 
       debugPrint(
-          '[BookingRepository] POST /booking/ payload: categoryId=$categoryId, serviceId=${firstItem.service.id}, addressId=$addressId, date=$scheduledDate, slot=$scheduledTimeSlot, itemsCount=${items.length}');
+          '[BookingRepository] POST /booking/ payload: categoryId=$categoryId, serviceId=${firstItem.service.id}, addressId=$addressId, date=$scheduledDate, slot=$scheduledTimeSlot, itemsCount=${items.length}, totalAmount=$totalAmount');
       final response = await api.post('/booking/', data: payload);
-      return ResponseNormalizer.extract(
+      final createResult = ResponseNormalizer.extract(
         response,
         (data) => Booking.fromJson(
           data is Map ? Map<String, dynamic>.from(data) : <String, dynamic>{},
         ),
       );
+
+      switch (createResult) {
+        case Success(:final data):
+          // The create endpoint's own response is sparse (id / request_id /
+          // payment fields only) — total_amount, items and status are only
+          // authoritative from the list/detail endpoints. Fetch the full
+          // record so the success screen never shows a stale or zero
+          // amount.
+          final detailResult = await getBookingDetail(data.id);
+          if (detailResult is Success<Booking> &&
+              detailResult.data.totalAmount > Decimal.zero) {
+            return detailResult;
+          }
+          // Detail fetch failed or is itself still zero — patch the sparse
+          // create response with the client-computed total so the amount
+          // shown is never a bare zero.
+          if (data.totalAmount <= Decimal.zero) {
+            return Success(Booking(
+              id: data.id,
+              requestId: data.requestId,
+              status: data.status,
+              totalAmount: totalAmount,
+              advanceAmount:
+                  data.advanceAmount > Decimal.zero ? data.advanceAmount : totalAmount,
+              balanceAmount: data.balanceAmount,
+              paymentStatus: data.paymentStatus,
+              paymentOrderId: data.paymentOrderId,
+              availableActions: data.availableActions,
+              items: data.items.isNotEmpty ? data.items : items,
+              address: data.address,
+              scheduledDate:
+                  data.scheduledDate.isEmpty ? scheduledDate : data.scheduledDate,
+              scheduledTimeSlot: data.scheduledTimeSlot.isEmpty
+                  ? scheduledTimeSlot
+                  : data.scheduledTimeSlot,
+              specialInstructions: data.specialInstructions ?? specialInstructions,
+              technician: data.technician,
+              cancellationReason: data.cancellationReason,
+              createdAt: data.createdAt,
+              trackingIdentifier: data.trackingIdentifier,
+            ));
+          }
+          return createResult;
+        case Failure():
+          return createResult;
+      }
     } on Exception catch (e) {
       return Failure(_toError(e));
     }

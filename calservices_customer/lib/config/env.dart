@@ -7,11 +7,12 @@ library;
 class Env {
   Env._();
 
-  // ── Production API (authoritative per Handover Bible §3) ──
-  static const String apiBaseUrl =
-      'https://customer.caldimservices.online/api';
-
   // ── Production Media / Assets base origin ──
+  // NOTE: ApiClient builds every API request from [mediaBaseUrl] + '/api/<path>'
+  // (see ApiClient._normalizePath). This is the ONLY base URL actually used
+  // for network calls. A previous `apiBaseUrl` constant duplicating this
+  // value was removed (2026-08-26) because it was never referenced by
+  // ApiClient and only invited the two to drift out of sync.
   static const String mediaBaseUrl =
       'https://customer.caldimservices.online';
 

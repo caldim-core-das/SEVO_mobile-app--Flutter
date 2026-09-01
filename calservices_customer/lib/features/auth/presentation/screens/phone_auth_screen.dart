@@ -8,7 +8,8 @@ import '../../../../shared/theme/app_colors.dart';
 import '../../domain/auth_models.dart';
 import '../../domain/auth_notifier.dart';
 
-/// Screen allowing the customer to enter phone number (or email) to receive an OTP.
+/// Screen 4: Login / Register
+/// Redesigned to match reference screen 4 with SEVO branding, mobile input, and navy CTA.
 class PhoneAuthScreen extends ConsumerStatefulWidget {
   const PhoneAuthScreen({super.key});
 
@@ -77,14 +78,13 @@ class _PhoneAuthScreenState extends ConsumerState<PhoneAuthScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-
     return Scaffold(
-      backgroundColor: AppColors.background,
+      backgroundColor: Colors.white,
       appBar: AppBar(
-        title: const Text('Login / Sign Up'),
+        backgroundColor: Colors.white,
+        elevation: 0,
         leading: IconButton(
-          icon: const Icon(Icons.close),
+          icon: const Icon(Icons.arrow_back_rounded, color: AppColors.navy),
           onPressed: () {
             if (context.canPop()) {
               context.pop();
@@ -96,164 +96,465 @@ class _PhoneAuthScreenState extends ConsumerState<PhoneAuthScreen> {
       ),
       body: SafeArea(
         child: SingleChildScrollView(
-          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
+          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
           child: Form(
             key: _formKey,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const SizedBox(height: 16),
-                Container(
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(
-                    color: AppColors.surfaceVariant,
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: const Row(
+                const SizedBox(height: 12),
+
+                // ── Centered SEVO Logo ──
+                Center(
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
                     children: [
-                      Icon(Icons.shield_outlined, color: AppColors.primary, size: 20),
-                      SizedBox(width: 8),
-                      Expanded(
-                        child: Text(
-                          'Enter your phone or email to quickly sign in or create an account with OTP',
-                          style: TextStyle(fontSize: 12, color: AppColors.primaryDark),
+                      const Text(
+                        'SEVO',
+                        style: TextStyle(
+                          fontSize: 34,
+                          fontWeight: FontWeight.w900,
+                          letterSpacing: 1.5,
+                          color: AppColors.navy,
+                        ),
+                      ),
+                      Container(
+                        margin: const EdgeInsets.only(left: 3, bottom: 2),
+                        width: 7,
+                        height: 7,
+                        decoration: const BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: AppColors.primary,
                         ),
                       ),
                     ],
                   ),
                 ),
+
                 const SizedBox(height: 28),
-                Text('Welcome to CalServices', style: theme.textTheme.headlineMedium),
-                const SizedBox(height: 8),
-                Text(
-                  _channel == 'phone'
-                      ? 'We will send an OTP via SMS to verify your mobile number.'
-                      : 'We will send an OTP via Email to verify your email address.',
-                  style: theme.textTheme.bodyMedium,
-                ),
-                const SizedBox(height: 24),
 
-                // Channel switcher (Phone vs Email)
-                Row(
-                  children: [
-                    ChoiceChip(
-                      avatar: const Icon(Icons.phone_android, size: 16),
-                      label: const Text('Phone Number'),
-                      selected: _channel == 'phone',
-                      onSelected: (selected) {
-                        if (selected && _channel != 'phone') {
-                          setState(() {
-                            _channel = 'phone';
-                            _formKey.currentState?.reset();
-                          });
-                          _phoneFocusNode.requestFocus();
-                        }
-                      },
-                    ),
-                    const SizedBox(width: 10),
-                    ChoiceChip(
-                      avatar: const Icon(Icons.email_outlined, size: 16),
-                      label: const Text('Email Address'),
-                      selected: _channel == 'email',
-                      onSelected: (selected) {
-                        if (selected && _channel != 'email') {
-                          setState(() {
-                            _channel = 'email';
-                            _formKey.currentState?.reset();
-                          });
-                          _emailFocusNode.requestFocus();
-                        }
-                      },
-                    ),
-                  ],
+                // ── Welcome Headline ──
+                const Text(
+                  'Welcome back!',
+                  style: TextStyle(
+                    fontSize: 24,
+                    fontWeight: FontWeight.w800,
+                    color: AppColors.navy,
+                    letterSpacing: -0.3,
+                  ),
                 ),
-                const SizedBox(height: 20),
+                const SizedBox(height: 6),
+                const Text(
+                  'Login or create an account',
+                  style: TextStyle(
+                    fontSize: 14,
+                    color: AppColors.textSecondary,
+                    fontWeight: FontWeight.w400,
+                  ),
+                ),
 
-                if (_channel == 'phone')
-                  TextFormField(
-                    key: const ValueKey('phone_input_field'),
-                    controller: _phoneController,
-                    focusNode: _phoneFocusNode,
-                    keyboardType: TextInputType.phone,
-                    inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                    textInputAction: TextInputAction.done,
-                    autofillHints: const [AutofillHints.telephoneNumber],
-                    maxLength: 10,
-                    decoration: const InputDecoration(
-                      labelText: 'Mobile Number',
-                      hintText: '9876543210',
-                      prefixText: '+91 ',
-                      counterText: '',
-                      prefixIcon: Icon(Icons.phone_android),
+                const SizedBox(height: 28),
+
+                // ── Channel Switcher (Phone / Email) ──
+                Container(
+                  padding: const EdgeInsets.all(4),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFF1F5F9),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: GestureDetector(
+                          onTap: () {
+                            if (_channel != 'phone') {
+                              setState(() => _channel = 'phone');
+                              _phoneFocusNode.requestFocus();
+                            }
+                          },
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(vertical: 10),
+                            decoration: BoxDecoration(
+                              color: _channel == 'phone'
+                                  ? Colors.white
+                                  : Colors.transparent,
+                              borderRadius: BorderRadius.circular(10),
+                              boxShadow: _channel == 'phone'
+                                  ? [
+                                      BoxShadow(
+                                        color: Colors.black.withValues(alpha: 0.05),
+                                        blurRadius: 4,
+                                        offset: const Offset(0, 2),
+                                      ),
+                                    ]
+                                  : null,
+                            ),
+                            child: Row(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                Icon(
+                                  Icons.phone_android_rounded,
+                                  size: 16,
+                                  color: _channel == 'phone'
+                                      ? AppColors.primary
+                                      : AppColors.textSecondary,
+                                ),
+                                const SizedBox(width: 6),
+                                Text(
+                                  'Mobile Number',
+                                  style: TextStyle(
+                                    fontSize: 13,
+                                    fontWeight: _channel == 'phone'
+                                        ? FontWeight.w700
+                                        : FontWeight.w500,
+                                    color: _channel == 'phone'
+                                        ? AppColors.navy
+                                        : AppColors.textSecondary,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                      Expanded(
+                        child: GestureDetector(
+                          onTap: () {
+                            if (_channel != 'email') {
+                              setState(() => _channel = 'email');
+                              _emailFocusNode.requestFocus();
+                            }
+                          },
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(vertical: 10),
+                            decoration: BoxDecoration(
+                              color: _channel == 'email'
+                                  ? Colors.white
+                                  : Colors.transparent,
+                              borderRadius: BorderRadius.circular(10),
+                              boxShadow: _channel == 'email'
+                                  ? [
+                                      BoxShadow(
+                                        color: Colors.black.withValues(alpha: 0.05),
+                                        blurRadius: 4,
+                                        offset: const Offset(0, 2),
+                                      ),
+                                    ]
+                                  : null,
+                            ),
+                            child: Row(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                Icon(
+                                  Icons.email_outlined,
+                                  size: 16,
+                                  color: _channel == 'email'
+                                      ? AppColors.primary
+                                      : AppColors.textSecondary,
+                                ),
+                                const SizedBox(width: 6),
+                                Text(
+                                  'Email Address',
+                                  style: TextStyle(
+                                    fontSize: 13,
+                                    fontWeight: _channel == 'email'
+                                        ? FontWeight.w700
+                                        : FontWeight.w500,
+                                    color: _channel == 'email'
+                                        ? AppColors.navy
+                                        : AppColors.textSecondary,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+
+                const SizedBox(height: 22),
+
+                // ── Input Field ──
+                if (_channel == 'phone') ...[
+                  const Text(
+                    'Mobile Number',
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                      color: AppColors.navy,
                     ),
-                    validator: (v) {
-                      if (v == null || v.trim().isEmpty) {
-                        return 'Please enter your mobile number';
-                      }
-                      if (v.trim().length != 10 || !RegExp(r'^[6-9]\d{9}$').hasMatch(v.trim())) {
-                        return 'Enter a valid 10-digit Indian mobile number';
-                      }
-                      return null;
-                    },
-                  )
-                else
+                  ),
+                  const SizedBox(height: 8),
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      // +91 Country pill
+                      Container(
+                        height: 52,
+                        padding: const EdgeInsets.symmetric(horizontal: 14),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFF8FAFC),
+                          borderRadius: BorderRadius.circular(14),
+                          border: Border.all(color: AppColors.border, width: 1),
+                        ),
+                        child: const Center(
+                          child: Row(
+                            children: [
+                              Text('🇮🇳 ', style: TextStyle(fontSize: 16)),
+                              Text(
+                                '+91',
+                                style: TextStyle(
+                                  fontSize: 15,
+                                  fontWeight: FontWeight.w700,
+                                  color: AppColors.navy,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      // Phone text field
+                      Expanded(
+                        child: TextFormField(
+                          key: const ValueKey('phone_input_field'),
+                          controller: _phoneController,
+                          focusNode: _phoneFocusNode,
+                          keyboardType: TextInputType.phone,
+                          autofillHints: const [AutofillHints.telephoneNumber],
+                          inputFormatters: [
+                            FilteringTextInputFormatter.digitsOnly,
+                            LengthLimitingTextInputFormatter(10),
+                          ],
+                          textInputAction: TextInputAction.done,
+                          style: const TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w600,
+                            color: AppColors.navy,
+                          ),
+                          decoration: InputDecoration(
+                            hintText: 'Enter mobile number',
+                            hintStyle: TextStyle(
+                              fontSize: 14,
+                              color: AppColors.textHint,
+                              fontWeight: FontWeight.w400,
+                            ),
+                            contentPadding: const EdgeInsets.symmetric(
+                              horizontal: 16,
+                              vertical: 16,
+                            ),
+                          ),
+                          validator: (v) {
+                            if (v == null || v.trim().isEmpty) {
+                              return 'Please enter your mobile number';
+                            }
+                            if (v.trim().length != 10 ||
+                                !RegExp(r'^[6-9]\d{9}$').hasMatch(v.trim())) {
+                              return 'Enter a valid 10-digit mobile number';
+                            }
+                            return null;
+                          },
+                        ),
+                      ),
+                    ],
+                  ),
+                ] else ...[
+                  const Text(
+                    'Email Address',
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                      color: AppColors.navy,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
                   TextFormField(
                     key: const ValueKey('email_input_field'),
                     controller: _emailController,
                     focusNode: _emailFocusNode,
                     keyboardType: TextInputType.emailAddress,
-                    textInputAction: TextInputAction.done,
-                    autocorrect: false,
-                    enableSuggestions: false,
                     autofillHints: const [AutofillHints.email],
-                    decoration: const InputDecoration(
-                      labelText: 'Email Address',
+                    textInputAction: TextInputAction.done,
+                    style: const TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w600,
+                      color: AppColors.navy,
+                    ),
+                    decoration: InputDecoration(
                       hintText: 'name@example.com',
-                      prefixIcon: Icon(Icons.email_outlined),
+                      hintStyle: TextStyle(
+                        fontSize: 14,
+                        color: AppColors.textHint,
+                        fontWeight: FontWeight.w400,
+                      ),
+                      prefixIcon: const Icon(Icons.email_outlined),
+                      contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 16,
+                        vertical: 16,
+                      ),
                     ),
                     validator: (v) {
                       if (v == null || v.trim().isEmpty) {
-                        return 'Please enter your email';
+                        return 'Please enter your email address';
                       }
-                      if (!RegExp(r'^[\w\.-]+@[\w\.-]+\.\w+$').hasMatch(v.trim())) {
+                      if (!RegExp(r'^[\w\.-]+@[\w\.-]+\.\w+$')
+                          .hasMatch(v.trim())) {
                         return 'Enter a valid email address';
                       }
                       return null;
                     },
                   ),
+                ],
 
-                const SizedBox(height: 28),
-                FilledButton(
-                  onPressed: _isLoading ? null : _handleSendOtp,
-                  child: _isLoading
-                      ? const SizedBox(
-                          height: 20,
-                          width: 20,
-                          child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
-                        )
-                      : const Text('Send Verification Code'),
+                const SizedBox(height: 24),
+
+                // ── Navy Primary Continue Button ──
+                SizedBox(
+                  width: double.infinity,
+                  height: 54,
+                  child: ElevatedButton(
+                    onPressed: _isLoading ? null : _handleSendOtp,
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: AppColors.navy,
+                      foregroundColor: Colors.white,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(16),
+                      ),
+                      elevation: 0,
+                    ),
+                    child: _isLoading
+                        ? const SizedBox(
+                            height: 20,
+                            width: 20,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: Colors.white,
+                            ),
+                          )
+                        : const Text(
+                            'Continue',
+                            style: TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                  ),
                 ),
 
-                const SizedBox(height: 32),
-                const Divider(),
+                const SizedBox(height: 28),
+
+                // ── OR Divider ──
+                Row(
+                  children: [
+                    const Expanded(child: Divider(color: AppColors.divider)),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 14),
+                      child: Text(
+                        'or',
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w500,
+                          color: AppColors.textHint,
+                        ),
+                      ),
+                    ),
+                    const Expanded(child: Divider(color: AppColors.divider)),
+                  ],
+                ),
+
                 const SizedBox(height: 20),
 
-                // Outlined guest / continue without login option
+                // ── Social Buttons (Google / Apple style) ──
+                SizedBox(
+                  width: double.infinity,
+                  height: 50,
+                  child: OutlinedButton.icon(
+                    onPressed: () {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(
+                          content: Text(
+                              'Please use phone number OTP to sign in to CalServices.'),
+                          duration: Duration(seconds: 2),
+                        ),
+                      );
+                    },
+                    icon: const Text('G',
+                        style: TextStyle(
+                            fontSize: 18,
+                            fontWeight: FontWeight.w900,
+                            color: Color(0xFFEA4335))),
+                    label: const Text(
+                      'Continue with Google',
+                      style: TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w600,
+                        color: AppColors.navy,
+                      ),
+                    ),
+                    style: OutlinedButton.styleFrom(
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                      side:
+                          const BorderSide(color: AppColors.border, width: 1.2),
+                    ),
+                  ),
+                ),
+
+                const SizedBox(height: 12),
+
+                // Guest option
                 Center(
                   child: TextButton(
                     onPressed: () => context.go(AppRoutes.home),
-                    child: const Text('Continue as Guest'),
+                    child: const Text(
+                      'Continue as Guest',
+                      style: TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w600,
+                        color: AppColors.primary,
+                      ),
+                    ),
                   ),
                 ),
-                const SizedBox(height: 24),
 
+                const SizedBox(height: 18),
+
+                // ── Terms & Privacy Footer ──
                 Center(
-                  child: Text(
-                    'By continuing, you agree to our Terms of Service\nand Privacy Policy.',
+                  child: RichText(
                     textAlign: TextAlign.center,
-                    style: theme.textTheme.bodySmall,
+                    text: const TextSpan(
+                      style: TextStyle(
+                        fontSize: 11,
+                        color: AppColors.textSecondary,
+                        height: 1.5,
+                      ),
+                      children: [
+                        TextSpan(text: 'By continuing, you agree to our\n'),
+                        TextSpan(
+                          text: 'Terms & Conditions',
+                          style: TextStyle(
+                            fontWeight: FontWeight.bold,
+                            color: AppColors.primary,
+                          ),
+                        ),
+                        TextSpan(text: ' and '),
+                        TextSpan(
+                          text: 'Privacy Policy',
+                          style: TextStyle(
+                            fontWeight: FontWeight.bold,
+                            color: AppColors.primary,
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
+
+                const SizedBox(height: 16),
               ],
             ),
           ),
@@ -262,3 +563,4 @@ class _PhoneAuthScreenState extends ConsumerState<PhoneAuthScreen> {
     );
   }
 }
+

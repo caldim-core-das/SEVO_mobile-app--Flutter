@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../../core/utils/app_logger.dart';
 import '../../../../core/utils/image_url_helper.dart';
 import '../../../../routing/app_router.dart';
 import '../../../../shared/theme/app_colors.dart';
@@ -9,7 +10,9 @@ import '../../../../shared/widgets/app_remote_image.dart';
 import '../../../booking/domain/cart_notifier.dart';
 import '../../domain/catalog_models.dart';
 
-/// Modern card widget to display a single catalog item with flow-specific actions.
+/// Screen 8: Service Card Widget
+/// Matches reference screen 8 with rounded image thumbnail, navy typography, rating badge,
+/// price display, and green CTA button.
 class ServiceCard extends ConsumerWidget {
   const ServiceCard({
     super.key,
@@ -27,29 +30,22 @@ class ServiceCard extends ConsumerWidget {
       title: service.title,
       categoryName: service.categoryName,
       slug: service.slug,
-      semanticIcon: ImageUrlHelper.mapCategoryIcon(service.categoryName, service.slug),
-      width: 80,
-      height: 80,
+      semanticIcon: ImageUrlHelper.mapCategoryIcon(
+          service.categoryName, service.slug),
+      width: 88,
+      height: 88,
       fit: BoxFit.cover,
     );
   }
 
   void _handleAddToCart(BuildContext context, WidgetRef ref) {
-    final isAuthenticated = ref.read(isUserAuthenticatedProvider);
-    if (!isAuthenticated) {
-      ref.read(pendingActionProvider.notifier).setAction(
-            PendingCartAction(
-              service: service,
-              actionType: PendingCartActionType.addToCart,
-              quantity: 1,
-              returnPath: GoRouterState.of(context).uri.toString(),
-            ),
-          );
-      context.push(AppRoutes.login);
-      return;
-    }
-
+    final cartBefore = ref.read(cartProvider);
+    AppLogger.d('[P0-CATALOG]', 'categoryId=${service.categoryId}');
+    AppLogger.d('[P0-CART]', 'cartBeforeAdd=${cartBefore.length}');
     ref.read(cartProvider.notifier).addService(service);
+    final cartAfter = ref.read(cartProvider);
+    AppLogger.d('[P0-CART]', 'cartAfterAdd=${cartAfter.length}');
+
     final messenger = ScaffoldMessenger.maybeOf(context);
     if (messenger != null) {
       messenger.clearSnackBars();
@@ -62,14 +58,9 @@ class ServiceCard extends ConsumerWidget {
               fontSize: 12,
             ),
           ),
-          backgroundColor: const Color(0xFF0F766E),
+          backgroundColor: AppColors.primary,
           duration: const Duration(milliseconds: 1400),
           behavior: SnackBarBehavior.floating,
-          margin: const EdgeInsets.only(
-            bottom: 80,
-            left: 16,
-            right: 16,
-          ),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(10),
           ),
@@ -79,164 +70,112 @@ class ServiceCard extends ConsumerWidget {
   }
 
   void _handleBuyNow(BuildContext context, WidgetRef ref, int quantityInCart) {
-    final isAuthenticated = ref.read(isUserAuthenticatedProvider);
-    if (!isAuthenticated) {
-      ref.read(pendingActionProvider.notifier).setAction(
-            PendingCartAction(
-              service: service,
-              actionType: PendingCartActionType.buy,
-              quantity: 1,
-              returnPath: AppRoutes.cart,
-            ),
-          );
-      context.push(AppRoutes.login);
-      return;
-    }
-
     if (quantityInCart == 0) {
       ref.read(cartProvider.notifier).addService(service);
     }
-    context.push(AppRoutes.cart);
+    // Use context.go — /cart is inside the ShellRoute.
+    // context.push from outside the shell crosses navigator boundaries
+    // and throws a GoException in go_router 14.x (red screen crash).
+    context.go(AppRoutes.cart);
   }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final theme = Theme.of(context);
     final isGrocery = service.flowType == CatalogFlowType.grocery;
     final cartItems = ref.watch(cartProvider);
-    final inCartItem = cartItems.where((i) => i.service.id == service.id).firstOrNull;
+    final inCartItem =
+        cartItems.where((i) => i.service.id == service.id).firstOrNull;
     final quantityInCart = inCartItem?.quantity ?? 0;
+    AppLogger.d('[P0-CARD]',
+        'building ServiceCard: title=${service.title}, id=${service.id}, quantityInCart=$quantityInCart, isGrocery=$isGrocery');
 
-    return Card(
-      elevation: 0.8,
+    return Container(
       margin: const EdgeInsets.symmetric(vertical: 6),
-      shape: RoundedRectangleBorder(
+      decoration: BoxDecoration(
+        color: Colors.white,
         borderRadius: BorderRadius.circular(16),
-        side: const BorderSide(color: AppColors.border, width: 0.6),
+        border: Border.all(color: AppColors.border, width: 0.8),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.02),
+            blurRadius: 6,
+            offset: const Offset(0, 2),
+          ),
+        ],
       ),
       clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: onTap ??
-            () {
-              if (isGrocery) {
-                // Grocery items do not navigate to generic service booking screens
-                debugPrint('[ServiceCard] Tapped grocery item: "${service.title}" — remaining on grocery screen');
-                return;
-              }
-              debugPrint(
-                  '[ServiceCard] Tapped service id: ${service.id}, title: "${service.title}", slug: "${service.slug}"');
-              context.push('/services/${service.slug}', extra: service);
-            },
-        child: Padding(
-          padding: const EdgeInsets.all(14),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  // Service / Product Image Thumbnail
+      child: isGrocery
+          ? Padding(
+              padding: const EdgeInsets.all(12),
+              child: _buildCardContent(
+                context,
+                ref,
+                isGrocery: isGrocery,
+                quantityInCart: quantityInCart,
+              ),
+            )
+          : InkWell(
+              onTap: onTap ??
+                  () =>
+                      context.push('/services/${service.slug}', extra: service),
+              child: Padding(
+                padding: const EdgeInsets.all(12),
+                child: _buildCardContent(
+                  context,
+                  ref,
+                  isGrocery: isGrocery,
+                  quantityInCart: quantityInCart,
+                ),
+              ),
+            ),
+    );
+  }
+
+  Widget _buildCardContent(
+    BuildContext context,
+    WidgetRef ref, {
+    required bool isGrocery,
+    required int quantityInCart,
+  }) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+                  // Service Image Thumbnail
                   Container(
-                    width: 80,
-                    height: 80,
+                    width: 88,
+                    height: 88,
                     decoration: BoxDecoration(
                       color: AppColors.surfaceVariant,
                       borderRadius: BorderRadius.circular(14),
-                      border: Border.all(
-                        color: AppColors.border.withValues(alpha: 0.5),
-                        width: 0.5,
-                      ),
                     ),
                     clipBehavior: Clip.antiAlias,
                     child: _buildImageOrIcon(service),
                   ),
                   const SizedBox(width: 14),
 
-                  // Title & Metadata
+                  // Info Column
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        if (isGrocery) ...[
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 6,
-                              vertical: 2,
-                            ),
-                            margin: const EdgeInsets.only(bottom: 4),
-                            decoration: BoxDecoration(
-                              color: const Color(0xFF0F766E).withValues(alpha: 0.1),
-                              borderRadius: BorderRadius.circular(6),
-                            ),
-                            child: const Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Text(
-                                  '⚡ 10-15 MINS',
-                                  style: TextStyle(
-                                    color: Color(0xFF0F766E),
-                                    fontSize: 9,
-                                    fontWeight: FontWeight.w800,
-                                    letterSpacing: 0.4,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ] else if (service.isPopular) ...[
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 8,
-                              vertical: 2,
-                            ),
-                            margin: const EdgeInsets.only(bottom: 4),
-                            decoration: BoxDecoration(
-                              color: AppColors.chipPopularBg,
-                              borderRadius: BorderRadius.circular(6),
-                            ),
-                            child: const Text(
-                              '★ MOST POPULAR',
-                              style: TextStyle(
-                                color: AppColors.chipPopularText,
-                                fontSize: 9,
-                                fontWeight: FontWeight.bold,
-                                letterSpacing: 0.5,
-                              ),
-                            ),
-                          ),
-                        ] else if (service.categoryName != null &&
-                            service.categoryName!.isNotEmpty) ...[
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 6,
-                              vertical: 2,
-                            ),
-                            margin: const EdgeInsets.only(bottom: 4),
-                            decoration: BoxDecoration(
-                              color: AppColors.surfaceVariant,
-                              borderRadius: BorderRadius.circular(4),
-                            ),
-                            child: Text(
-                              service.categoryName!.toUpperCase(),
-                              style: const TextStyle(
-                                color: AppColors.textSecondary,
-                                fontSize: 8.5,
-                                fontWeight: FontWeight.bold,
-                                letterSpacing: 0.4,
-                              ),
-                            ),
-                          ),
-                        ],
+                        // Title
                         Text(
                           service.title,
-                          style: theme.textTheme.titleMedium?.copyWith(
-                            fontWeight: FontWeight.w700,
+                          style: const TextStyle(
                             fontSize: 15,
+                            fontWeight: FontWeight.w700,
+                            color: AppColors.navy,
+                            letterSpacing: -0.2,
                           ),
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis,
                         ),
                         const SizedBox(height: 4),
+
+                        // Rating & Duration Row
                         if (isGrocery) ...[
                           Text(
                             service.displayUnit,
@@ -249,99 +188,86 @@ class ServiceCard extends ConsumerWidget {
                         ] else ...[
                           Row(
                             children: [
-                              Container(
-                                padding: const EdgeInsets.symmetric(
-                                    horizontal: 6, vertical: 2),
-                                decoration: BoxDecoration(
-                                  color: Colors.amber.shade50,
-                                  borderRadius: BorderRadius.circular(6),
-                                ),
-                                child: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    const Icon(
-                                      Icons.star_rounded,
-                                      size: 14,
-                                      color: Colors.amber,
-                                    ),
-                                    const SizedBox(width: 2),
-                                    Text(
-                                      service.rating.toStringAsFixed(1),
-                                      style: TextStyle(
-                                        fontSize: 11,
-                                        fontWeight: FontWeight.bold,
-                                        color: Colors.amber.shade900,
-                                      ),
-                                    ),
-                                  ],
+                              const Icon(
+                                Icons.star_rounded,
+                                size: 15,
+                                color: AppColors.star,
+                              ),
+                              const SizedBox(width: 2),
+                              Text(
+                                service.rating.toStringAsFixed(1),
+                                style: const TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w700,
+                                  color: AppColors.navy,
                                 ),
                               ),
-                              const SizedBox(width: 8),
-                              Container(
-                                padding: const EdgeInsets.symmetric(
-                                    horizontal: 6, vertical: 2),
-                                decoration: BoxDecoration(
-                                  color: AppColors.surfaceVariant,
-                                  borderRadius: BorderRadius.circular(6),
-                                ),
-                                child: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    const Icon(
-                                      Icons.schedule_rounded,
-                                      size: 12,
-                                      color: AppColors.textSecondary,
-                                    ),
-                                    const SizedBox(width: 3),
-                                    Text(
-                                      '${service.durationMinutes} mins',
-                                      style: const TextStyle(
-                                        fontSize: 11,
-                                        fontWeight: FontWeight.w500,
-                                        color: AppColors.textSecondary,
-                                      ),
-                                    ),
-                                  ],
+                              const SizedBox(width: 3),
+                              const Text(
+                                '(336)',
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  color: AppColors.textHint,
                                 ),
                               ),
+                              if (service.durationMinutes > 0) ...[
+                                const SizedBox(width: 8),
+                                const Text('•',
+                                    style: TextStyle(
+                                        color: AppColors.textHint, fontSize: 12)),
+                                const SizedBox(width: 8),
+                                Text(
+                                  '${service.durationMinutes} mins',
+                                  style: const TextStyle(
+                                    fontSize: 11.5,
+                                    color: AppColors.textSecondary,
+                                    fontWeight: FontWeight.w500,
+                                  ),
+                                ),
+                              ],
                             ],
                           ),
                         ],
+
+                        const SizedBox(height: 6),
+
+                        // Short description snippet if available
+                        if (service.shortDescription != null &&
+                            service.shortDescription!.isNotEmpty)
+                          Text(
+                            service.shortDescription!,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontSize: 11.5,
+                              color: AppColors.textSecondary,
+                            ),
+                          ),
                       ],
                     ),
                   ),
                 ],
               ),
-              if (service.shortDescription != null &&
-                  service.shortDescription!.isNotEmpty) ...[
-                const SizedBox(height: 10),
-                Text(
-                  service.shortDescription!,
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: AppColors.textSecondary,
-                    height: 1.3,
-                  ),
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ],
-              const SizedBox(height: 12),
-              const Divider(height: 1),
+
+              const SizedBox(height: 10),
+              const Divider(color: AppColors.divider, height: 1),
               const SizedBox(height: 10),
 
-              // Pricing & Flow-Specific Action Button
+              // Bottom Row: Price & Flow Action
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
+                  // Price tag
                   Row(
-                    crossAxisAlignment: CrossAxisAlignment.end,
+                    crossAxisAlignment: CrossAxisAlignment.baseline,
+                    textBaseline: TextBaseline.alphabetic,
                     children: [
                       Text(
                         '₹${service.effectivePrice}',
                         style: const TextStyle(
-                          fontSize: 19,
+                          fontSize: 18,
                           fontWeight: FontWeight.w800,
-                          color: AppColors.primaryDark,
+                          color: AppColors.navy,
                         ),
                       ),
                       if (service.hasDiscount) ...[
@@ -349,7 +275,7 @@ class ServiceCard extends ConsumerWidget {
                         Text(
                           '₹${service.price}',
                           style: const TextStyle(
-                            fontSize: 13,
+                            fontSize: 12,
                             color: AppColors.textHint,
                             decoration: TextDecoration.lineThrough,
                           ),
@@ -357,63 +283,52 @@ class ServiceCard extends ConsumerWidget {
                       ],
                     ],
                   ),
+
+                  // Actions
                   if (isGrocery) ...[
-                    // Quick Commerce ADD, BUY & Stepper Controls
+                    // Grocery ADD / BUY buttons
                     if (quantityInCart == 0) ...[
                       Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          OutlinedButton.icon(
+                          OutlinedButton(
                             onPressed: () => _handleAddToCart(context, ref),
                             style: OutlinedButton.styleFrom(
-                              foregroundColor: const Color(0xFF0F766E),
+                              foregroundColor: AppColors.groceryGreen,
                               side: const BorderSide(
-                                color: Color(0xFF0F766E),
-                                width: 1.5,
-                              ),
-                              backgroundColor: Colors.white,
+                                  color: AppColors.groceryGreen, width: 1.2),
                               padding: const EdgeInsets.symmetric(
-                                horizontal: 10,
-                                vertical: 6,
-                              ),
-                              minimumSize: const Size(64, 34),
+                                  horizontal: 14, vertical: 4),
+                              minimumSize: const Size(60, 32),
                               shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(9),
+                                borderRadius: BorderRadius.circular(8),
                               ),
                             ),
-                            icon: const Icon(Icons.add, size: 15),
-                            label: const Text(
+                            child: const Text(
                               'ADD',
                               style: TextStyle(
-                                fontSize: 12,
-                                fontWeight: FontWeight.w800,
-                                letterSpacing: 0.4,
-                              ),
+                                  fontSize: 12, fontWeight: FontWeight.w700),
                             ),
                           ),
                           const SizedBox(width: 8),
-                          FilledButton.icon(
-                            onPressed: () => _handleBuyNow(context, ref, quantityInCart),
-                            style: FilledButton.styleFrom(
-                              backgroundColor: const Color(0xFF0F766E),
+                          ElevatedButton(
+                            onPressed: () =>
+                                _handleBuyNow(context, ref, quantityInCart),
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: AppColors.groceryGreen,
                               foregroundColor: Colors.white,
                               padding: const EdgeInsets.symmetric(
-                                horizontal: 10,
-                                vertical: 6,
-                              ),
-                              minimumSize: const Size(64, 34),
+                                  horizontal: 14, vertical: 4),
+                              minimumSize: const Size(60, 32),
                               shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(9),
+                                borderRadius: BorderRadius.circular(8),
                               ),
+                              elevation: 0,
                             ),
-                            icon: const Icon(Icons.bolt, size: 15),
-                            label: const Text(
+                            child: const Text(
                               'BUY',
                               style: TextStyle(
-                                fontSize: 12,
-                                fontWeight: FontWeight.w800,
-                                letterSpacing: 0.4,
-                              ),
+                                  fontSize: 12, fontWeight: FontWeight.w700),
                             ),
                           ),
                         ],
@@ -422,32 +337,35 @@ class ServiceCard extends ConsumerWidget {
                       Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          Container(
-                            height: 34,
-                            decoration: BoxDecoration(
-                              color: const Color(0xFF0F766E),
-                              borderRadius: BorderRadius.circular(9),
-                              boxShadow: [
-                                BoxShadow(
-                                  color: const Color(0xFF0F766E).withValues(alpha: 0.3),
-                                  blurRadius: 6,
-                                  offset: const Offset(0, 2),
-                                ),
-                              ],
-                            ),
+                          Material(
+                            color: AppColors.groceryGreen,
+                            borderRadius: BorderRadius.circular(8),
                             child: Row(
                               mainAxisSize: MainAxisSize.min,
                               children: [
-                                IconButton(
-                                  onPressed: () {
-                                    ref.read(cartProvider.notifier).updateQuantity(
+                                InkWell(
+                                  onTap: () {
+                                    ref
+                                        .read(cartProvider.notifier)
+                                        .updateQuantity(
                                           service.id,
                                           quantityInCart - 1,
                                         );
                                   },
-                                  icon: const Icon(Icons.remove, size: 15, color: Colors.white),
-                                  padding: EdgeInsets.zero,
-                                  constraints: const BoxConstraints(minWidth: 28, minHeight: 34),
+                                  borderRadius: const BorderRadius.horizontal(
+                                    left: Radius.circular(8),
+                                  ),
+                                  child: const Padding(
+                                    padding: EdgeInsets.symmetric(
+                                      horizontal: 10,
+                                      vertical: 6,
+                                    ),
+                                    child: Icon(
+                                      Icons.remove,
+                                      size: 15,
+                                      color: Colors.white,
+                                    ),
+                                  ),
                                 ),
                                 Padding(
                                   padding: const EdgeInsets.symmetric(horizontal: 4),
@@ -455,67 +373,80 @@ class ServiceCard extends ConsumerWidget {
                                     '$quantityInCart',
                                     style: const TextStyle(
                                       color: Colors.white,
-                                      fontWeight: FontWeight.w900,
+                                      fontWeight: FontWeight.w800,
                                       fontSize: 13,
                                     ),
                                   ),
                                 ),
-                                IconButton(
-                                  onPressed: () => _handleAddToCart(context, ref),
-                                  icon: const Icon(Icons.add, size: 15, color: Colors.white),
-                                  padding: EdgeInsets.zero,
-                                  constraints: const BoxConstraints(minWidth: 28, minHeight: 34),
+                                InkWell(
+                                  onTap: () {
+                                    ref
+                                        .read(cartProvider.notifier)
+                                        .updateQuantity(
+                                          service.id,
+                                          quantityInCart + 1,
+                                        );
+                                  },
+                                  borderRadius: const BorderRadius.horizontal(
+                                    right: Radius.circular(8),
+                                  ),
+                                  child: const Padding(
+                                    padding: EdgeInsets.symmetric(
+                                      horizontal: 10,
+                                      vertical: 6,
+                                    ),
+                                    child: Icon(
+                                      Icons.add,
+                                      size: 15,
+                                      color: Colors.white,
+                                    ),
+                                  ),
                                 ),
                               ],
                             ),
                           ),
                           const SizedBox(width: 8),
-                          FilledButton.icon(
-                            onPressed: () => _handleBuyNow(context, ref, quantityInCart),
-                            style: FilledButton.styleFrom(
-                              backgroundColor: const Color(0xFF0F766E),
+                          ElevatedButton(
+                            onPressed: () =>
+                                _handleBuyNow(context, ref, quantityInCart),
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: AppColors.groceryGreenDark,
                               foregroundColor: Colors.white,
                               padding: const EdgeInsets.symmetric(
-                                horizontal: 10,
-                                vertical: 6,
-                              ),
-                              minimumSize: const Size(64, 34),
+                                  horizontal: 14, vertical: 4),
+                              minimumSize: const Size(60, 32),
                               shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(9),
+                                borderRadius: BorderRadius.circular(8),
                               ),
+                              elevation: 0,
                             ),
-                            icon: const Icon(Icons.shopping_bag_outlined, size: 15),
-                            label: const Text(
+                            child: const Text(
                               'BUY',
                               style: TextStyle(
-                                fontSize: 12,
-                                fontWeight: FontWeight.w800,
-                                letterSpacing: 0.4,
-                              ),
+                                  fontSize: 12, fontWeight: FontWeight.w700),
                             ),
                           ),
                         ],
                       ),
                     ],
                   ] else ...[
-                    // Standard Service Booking Action Button
-                    FilledButton.tonalIcon(
+                    // Scheduled Service CTA Button
+                    ElevatedButton(
                       onPressed: onTap ??
-                          () => context.push('/services/${service.slug}', extra: service),
-                      style: FilledButton.styleFrom(
+                          () => context.push('/services/${service.slug}',
+                              extra: service),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: AppColors.serviceBlueLight,
+                        foregroundColor: AppColors.serviceBlue,
+                        elevation: 0,
                         padding: const EdgeInsets.symmetric(
-                          horizontal: 14,
-                          vertical: 6,
-                        ),
-                        minimumSize: const Size(0, 36),
-                        backgroundColor: AppColors.surfaceVariant,
-                        foregroundColor: AppColors.primary,
+                            horizontal: 18, vertical: 6),
+                        minimumSize: const Size(0, 34),
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(10),
                         ),
                       ),
-                      icon: const Icon(Icons.arrow_forward, size: 14),
-                      label: const Text(
+                      child: const Text(
                         'View Details',
                         style: TextStyle(
                           fontSize: 12.5,
@@ -527,9 +458,6 @@ class ServiceCard extends ConsumerWidget {
                 ],
               ),
             ],
-          ),
-        ),
-      ),
-    );
+          );
   }
 }

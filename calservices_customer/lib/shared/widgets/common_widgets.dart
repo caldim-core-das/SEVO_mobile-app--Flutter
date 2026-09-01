@@ -177,13 +177,39 @@ class BookingStatusChip extends StatelessWidget {
 
   final String status;
 
+  // Fixed 2026-08-27: only 7 of the real 23 ServiceRequest statuses had a
+  // friendly label/color — every other real status (unassigned, arrived,
+  // on_the_way, accepted, received, reviewed, rejected, etc.) fell back to
+  // displaying the raw snake_case string in a neutral gray chip. That
+  // fallback was honest (never a fabricated label) but not polished, so
+  // it's extended here to cover the full documented lifecycle
+  // (backend/service_requests/state_machine.py), bucketed by similarity to
+  // the closest status that already had styling.
   static const _statusConfig = <String, (Color, Color, String)>{
+    'draft': (Color(0xFFDDEDFF), AppColors.statusNewRequest, 'Draft'),
     'new_request': (Color(0xFFDDEDFF), AppColors.statusNewRequest, 'New'),
+    'pending_payment': (Color(0xFFDDEDFF), AppColors.statusNewRequest, 'Pending Payment'),
+    'waiting_for_payment': (Color(0xFFDDEDFF), AppColors.statusNewRequest, 'Awaiting Payment'),
+    'unassigned': (Color(0xFFDDEDFF), AppColors.statusNewRequest, 'Unassigned'),
+    'rescheduled': (Color(0xFFDDEDFF), AppColors.statusNewRequest, 'Rescheduled'),
     'confirmed': (Color(0xFFE6F5EE), AppColors.statusConfirmed, 'Confirmed'),
+    'reviewed': (Color(0xFFE6F5EE), AppColors.statusConfirmed, 'Reviewed'),
     'assigned': (Color(0xFFF3E8FF), AppColors.statusAssigned, 'Assigned'),
+    'received': (Color(0xFFF3E8FF), AppColors.statusAssigned, 'Received'),
+    'accepted': (Color(0xFFF3E8FF), AppColors.statusAssigned, 'Accepted'),
+    'on_the_way': (Color(0xFFFFF7E6), AppColors.statusInProgress, 'On the Way'),
+    'arrived': (Color(0xFFFFF7E6), AppColors.statusInProgress, 'Arrived'),
     'in_progress': (Color(0xFFFFF7E6), AppColors.statusInProgress, 'In Progress'),
+    'awaiting_verification': (Color(0xFFFFF7E6), AppColors.statusInProgress, 'Awaiting Verification'),
+    'verified': (Color(0xFFFFF7E6), AppColors.statusInProgress, 'Verified'),
+    'feedback_pending': (Color(0xFFFFF7E6), AppColors.statusInProgress, 'Feedback Pending'),
+    'feedback_received': (Color(0xFFFFF7E6), AppColors.statusInProgress, 'Feedback Received'),
+    'rework_requested': (Color(0xFFFFF7E6), AppColors.statusInProgress, 'Rework Requested'),
+    'follow_up_required': (Color(0xFFFFF7E6), AppColors.statusInProgress, 'Follow-up Required'),
     'completed': (Color(0xFFD1FAE5), AppColors.statusCompleted, 'Completed'),
+    'closed': (Color(0xFFD1FAE5), AppColors.statusCompleted, 'Closed'),
     'cancelled': (Color(0xFFFEE2E2), AppColors.statusCancelled, 'Cancelled'),
+    'rejected': (Color(0xFFFEE2E2), AppColors.statusCancelled, 'Rejected'),
     'refund_requested': (Color(0xFFFEF3C7), AppColors.statusRefundRequested, 'Refund Requested'),
   };
 

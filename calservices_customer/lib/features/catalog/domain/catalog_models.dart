@@ -82,8 +82,15 @@ class Category extends Equatable {
   final List<Subcategory> subcategories;
 
   /// Determines whether this category represents a quick-commerce grocery catalog or scheduled services.
+  ///
+  /// Fixed 2026-09-01: dropped the `id == 18` shortcut. Category IDs are
+  /// assigned by the admin portal and are not guaranteed to stay fixed —
+  /// keying flow detection to a specific numeric ID risks misclassifying
+  /// whatever category the admin happens to give that ID to next. The
+  /// backend has no explicit "flow type" field, so name/slug keyword
+  /// matching is still the only signal available; it is applied uniformly
+  /// here rather than short-circuited by an ID that could be reassigned.
   CatalogFlowType get flowType {
-    if (id == 18) return CatalogFlowType.grocery;
     final slugLower = slug.toLowerCase().replaceAll('-', '_');
     final nameLower = name.toLowerCase();
     if (slugLower == 'vegetables_groceries' ||
@@ -247,8 +254,11 @@ class ServiceItem extends Equatable {
   Decimal get mrp => hasDiscount ? price : ((price * Decimal.fromInt(12)) / Decimal.fromInt(10)).toDecimal();
 
   /// Determines whether this item belongs to the quick-commerce grocery flow or scheduled service booking.
+  ///
+  /// Fixed 2026-09-01: dropped the `categoryId == 18` shortcut, matching
+  /// [Category.flowType] above — admin-assigned category IDs aren't a
+  /// stable signal for this, so only the name/slug keyword match is used.
   CatalogFlowType get flowType {
-    if (categoryId == 18) return CatalogFlowType.grocery;
     final catSlugLower = (categorySlug ?? '').toLowerCase().replaceAll('-', '_');
     final catNameLower = (categoryName ?? '').toLowerCase();
     final srvSlugLower = slug.toLowerCase();
@@ -357,6 +367,7 @@ class ServiceItem extends Equatable {
         'slug': slug,
         'price': price.toString(),
         if (discountedPrice != null) 'discounted_price': discountedPrice.toString(),
+        if (unit != null) 'unit': unit,
         if (shortDescription != null) 'short_description': shortDescription,
         if (description != null) 'description': description,
         'duration_minutes': durationMinutes,

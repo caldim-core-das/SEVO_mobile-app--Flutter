@@ -61,8 +61,6 @@ void main() {
       for (final cat in categories) {
         final resolvedUrl = ImageUrlHelper.resolve(cat.raw);
         expect(resolvedUrl, equals('https://customer.caldimservices.online${cat.raw}'));
-        final fallback = ImageUrlHelper.resolveLocalAssetFallback(cat.raw);
-        expect(fallback, equals(cat.expectedFallback));
         final icon = ImageUrlHelper.mapCategoryIcon(null, cat.slug);
         expect(icon, equals(cat.icon));
       }
@@ -72,44 +70,14 @@ void main() {
     test('IMG02: Beetroot produce image mapping strictly resolves to veg/beetroot.jpg without shifting cross-contamination', () {
       final resolvedUrl = ImageUrlHelper.resolve(sampleBeetroot.imageUrl);
       expect(resolvedUrl, equals('https://customer.caldimservices.online/mockups/veg/beetroot.jpg'));
-
-      final fallbackAsset = ImageUrlHelper.resolveLocalAssetFallback(sampleBeetroot.imageUrl);
-      expect(fallbackAsset, equals('assets/images/mockups/veg/beetroot.jpg'));
-
-      expect(fallbackAsset, isNot(contains('service_transport')));
-      expect(fallbackAsset, isNot(contains('shifting')));
+      expect(resolvedUrl, isNot(contains('service_transport')));
+      expect(resolvedUrl, isNot(contains('shifting')));
     });
 
-    // IMG03
-    test('IMG03: Grocery produce items (Amla, Tomato, Potato, Onion) resolve to correct bundled assets', () {
-      final produce = {
-        '/mockups/veg/amla.jpg': 'assets/images/mockups/veg/amla.jpg',
-        '/mockups/veg_tomato.png': 'assets/images/mockups/veg_tomato.png',
-        '/mockups/veg/potato.jpg': 'assets/images/mockups/veg/potato.jpg',
-        '/mockups/veg/onion.jpg': 'assets/images/mockups/veg/onion.jpg',
-        '/mockups/veg_ginger.png': 'assets/images/mockups/veg_ginger.png',
-        '/mockups/veg_coriander.png': 'assets/images/mockups/veg_coriander.png',
-      };
-
-      produce.forEach((raw, expected) {
-        expect(ImageUrlHelper.resolveLocalAssetFallback(raw), equals(expected));
-      });
-    });
-
-    // IMG04
-    test('IMG04: Scheduled service images map accurately to bundled assets', () {
-      final services = {
-        '/mockups/service_hvac.png': 'assets/images/mockups/service_hvac.png',
-        '/mockups/bathroom_cleaning.png': 'assets/images/mockups/bathroom_cleaning.png',
-        '/mockups/cockroach_control.png': 'assets/images/mockups/cockroach_control.png',
-        '/mockups/service_transport.jpg': 'assets/images/mockups/service_transport.jpg',
-        '/mockups/wall_plastering_masonry.jpg': 'assets/images/mockups/wall_plastering_masonry.jpg',
-      };
-
-      services.forEach((raw, expected) {
-        expect(ImageUrlHelper.resolveLocalAssetFallback(raw), equals(expected));
-      });
-    });
+    // Note: IMG03 and IMG04 (produce/service local-asset-fallback mapping)
+    // exercised the Tier-2 "resolveLocalAssetFallback" method, which was
+    // removed as dead code (the bundled asset folders it pointed at were
+    // empty) — removed here along with it.
 
     // IMG05
     testWidgets('IMG05: Null image URL gracefully falls back to Tier 3 semantic icon placeholder', (tester) async {
@@ -190,11 +158,8 @@ void main() {
       );
     });
 
-    // IMG12
-    test('IMG12: resolveLocalAssetFallback resolves local asset for Tier 2 fallback', () {
-      final fallback = ImageUrlHelper.resolveLocalAssetFallback('https://customer.caldimservices.online/mockups/veg/beetroot.jpg');
-      expect(fallback, equals('assets/images/mockups/veg/beetroot.jpg'));
-    });
+    // Note: IMG12 (Tier-2 resolveLocalAssetFallback resolution) was removed
+    // along with the method itself — see the note above IMG05.
 
     // IMG13
     testWidgets('IMG13: Completely missing local asset and remote URL renders vector placeholder', (tester) async {
@@ -315,22 +280,8 @@ void main() {
       );
     });
 
-    // IMG20
-    test('IMG20: Grocery produce parity matches React LandingPage.jsx mappings', () {
-      final webMappings = {
-        'beetroot': 'assets/images/mockups/veg/beetroot.jpg',
-        'amla': 'assets/images/mockups/veg/amla.jpg',
-        'potato': 'assets/images/mockups/veg/potato.jpg',
-        'onion': 'assets/images/mockups/veg/onion.jpg',
-        'karela': 'assets/images/mockups/veg/karela.jpg',
-        'drumstick': 'assets/images/mockups/veg/drumstick.jpg',
-        'peas': 'assets/images/mockups/veg/peas.jpg',
-      };
-
-      webMappings.forEach((key, expected) {
-        final rawPath = '/mockups/veg/$key.jpg';
-        expect(ImageUrlHelper.resolveLocalAssetFallback(rawPath), equals(expected));
-      });
-    });
+    // Note: IMG20 (grocery produce local-asset-fallback parity) was removed
+    // along with the Tier-2 resolveLocalAssetFallback method — see the note
+    // above IMG05.
   });
 }

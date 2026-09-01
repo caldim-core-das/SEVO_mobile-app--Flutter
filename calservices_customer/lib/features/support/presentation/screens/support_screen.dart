@@ -2,7 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../../../../core/errors/api_error.dart';
 import '../../../../shared/theme/app_colors.dart';
+import '../../data/support_repository.dart';
 import '../../domain/support_models.dart';
 
 /// Comprehensive Customer Support, Help Desk, and FAQs screen.
@@ -291,6 +293,8 @@ class _SupportScreenState extends ConsumerState<SupportScreen> {
     final subjectController = TextEditingController();
     final messageController = TextEditingController();
     String category = 'General Inquiry';
+    bool isSubmitting = false;
+    String? errorMessage;
 
     showModalBottomSheet<void>(
       context: context,
@@ -348,20 +352,65 @@ class _SupportScreenState extends ConsumerState<SupportScreen> {
                   hintText: 'Provide details to help us assist you faster...',
                 ),
               ),
+              if (errorMessage != null) ...[
+                const SizedBox(height: 8),
+                Text(
+                  errorMessage!,
+                  style: const TextStyle(color: AppColors.error, fontSize: 13),
+                ),
+              ],
               const SizedBox(height: 24),
               FilledButton(
-                onPressed: () {
-                  Navigator.pop(ctx);
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(
-                      content: Text(
-                        'Support ticket submitted! Ticket reference #CS-8291. We will reach out shortly.',
-                      ),
-                      backgroundColor: AppColors.success,
-                    ),
-                  );
-                },
-                child: const Text('Submit Ticket'),
+                onPressed: isSubmitting
+                    ? null
+                    : () async {
+                        final subject = subjectController.text.trim();
+                        final message = messageController.text.trim();
+                        if (subject.isEmpty || message.isEmpty) {
+                          setModalState(() => errorMessage =
+                              'Please fill in both the subject and message.');
+                          return;
+                        }
+                        setModalState(() {
+                          isSubmitting = true;
+                          errorMessage = null;
+                        });
+                        final result = await ref
+                            .read(supportRepositoryProvider)
+                            .submitTicket(
+                              subject: subject,
+                              message: message,
+                              category: category,
+                            );
+                        if (!ctx.mounted) return;
+                        switch (result) {
+                          case Success(:final data):
+                            Navigator.pop(ctx);
+                            if (!context.mounted) return;
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                content: Text(
+                                  data != null && data.isNotEmpty
+                                      ? 'Support ticket submitted! Reference: $data. We will reach out shortly.'
+                                      : 'Support ticket submitted! We will reach out shortly.',
+                                ),
+                                backgroundColor: AppColors.success,
+                              ),
+                            );
+                          case Failure(:final error):
+                            setModalState(() {
+                              isSubmitting = false;
+                              errorMessage = error.message;
+                            });
+                        }
+                      },
+                child: isSubmitting
+                    ? const SizedBox(
+                        width: 20,
+                        height: 20,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Text('Submit Ticket'),
               ),
             ],
           ),

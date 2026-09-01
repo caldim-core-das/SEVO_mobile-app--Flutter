@@ -16,6 +16,7 @@ class TrackingUpdate extends Equatable {
     this.technicianPhone,
     required this.updatedAt,
     this.isLiveWs = true,
+    this.hasLiveData = true,
   });
 
   final double latitude;
@@ -29,14 +30,21 @@ class TrackingUpdate extends Equatable {
   final String? technicianPhone;
   final DateTime updatedAt;
   final bool isLiveWs;
+  // Fixed 2026-08-27: distinguishes "we actually received a real position
+  // from the backend" from the placeholder state before any WS/REST
+  // response has arrived. Previously .initial() looked identical to a real
+  // update (same shape, isLiveWs: true) so the screen showed a "LIVE GPS"
+  // badge and a pin over a hardcoded Bangalore coordinate even when no real
+  // signal had ever arrived. false only for the never-received-data case.
+  final bool hasLiveData;
 
   factory TrackingUpdate.fromJson(Map<String, dynamic> json, {bool isWs = true}) {
-    final lat = parseDouble(json['latitude'] ?? json['lat'], fallback: 12.9716);
-    final lng = parseDouble(json['longitude'] ?? json['lng'], fallback: 77.5946);
+    final lat = parseDoubleOrNull(json['latitude'] ?? json['lat']);
+    final lng = parseDoubleOrNull(json['longitude'] ?? json['lng']);
 
     return TrackingUpdate(
-      latitude: lat,
-      longitude: lng,
+      latitude: lat ?? 0,
+      longitude: lng ?? 0,
       heading: parseDoubleOrNull(json['heading']),
       speed: parseDoubleOrNull(json['speed']),
       status: (json['status'] ?? 'en_route').toString(),
@@ -48,18 +56,23 @@ class TrackingUpdate extends Equatable {
           ? DateTime.tryParse(json['timestamp'].toString()) ?? DateTime.now()
           : DateTime.now(),
       isLiveWs: isWs,
+      // A response that carries no coordinates at all isn't a real position
+      // fix — treat it the same as "no live data yet" rather than plotting
+      // a fake (0, 0) pin.
+      hasLiveData: lat != null && lng != null,
     );
   }
 
   factory TrackingUpdate.initial([String? name]) => TrackingUpdate(
-        latitude: 12.9716,
-        longitude: 77.5946,
+        latitude: 0,
+        longitude: 0,
         status: 'en_route',
-        statusMessage: 'Technician is en route to your service address.',
-        etaMinutes: 15,
-        technicianName: name ?? 'Assigned Professional',
+        statusMessage: 'Waiting for the technician\'s live location...',
+        etaMinutes: 0,
+        technicianName: name,
         updatedAt: DateTime.now(),
-        isLiveWs: true,
+        isLiveWs: false,
+        hasLiveData: false,
       );
 
   @override
@@ -75,5 +88,6 @@ class TrackingUpdate extends Equatable {
         technicianPhone,
         updatedAt,
         isLiveWs,
+        hasLiveData,
       ];
 }

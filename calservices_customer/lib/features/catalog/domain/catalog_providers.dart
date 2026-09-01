@@ -103,18 +103,61 @@ final searchResultsProvider = FutureProvider<List<ServiceItem>>((ref) async {
   };
 });
 
-/// Provider for Farm-Fresh grocery produce items (category 18).
+/// Provider for Farm-Fresh grocery produce items.
 /// Used in the cart's "Frequently Added Produce" section to show real API items.
+///
+/// Fixed 2026-09-01: no longer hardcodes categoryId: 18 / categorySlug:
+/// 'vegetables_groceries' — those were a guess at what the admin's grocery
+/// category happens to be called today. This now reads the LIVE category
+/// list (whatever the admin's Service Catalog portal currently manages) and
+/// picks whichever category that live data itself flags as the grocery
+/// flow, so a renamed or re-IDed grocery category (or one that doesn't
+/// exist yet) is reflected correctly instead of silently querying a
+/// category that may no longer be there.
 final groceryProduceProvider = FutureProvider<List<ServiceItem>>((ref) async {
   ref.keepAlive();
+  final categories = await ref.watch(categoriesProvider.future);
+  final groceryCategory =
+      categories.where((c) => c.flowType == CatalogFlowType.grocery).firstOrNull;
+  if (groceryCategory == null) return const [];
+
   final repo = ref.watch(catalogRepositoryProvider);
   final result = await repo.getServicesByCategory(
-    categoryId: 18,
-    categorySlug: 'vegetables_groceries',
+    categoryId: groceryCategory.id,
+    categorySlug: groceryCategory.slug,
   );
 
   return switch (result) {
     Success(:final data) => data,
     Failure(:final error) => throw error,
   };
+});
+
+/// Provider for popular featured services on Home Screen.
+///
+/// Fixed 2026-09-01: previously hardcoded to categoryId 15 ('ac_appliance')
+/// only (the "Home Cleaning (16)" half of the old doc comment was never
+/// actually wired up). Now pulls from the live, admin-managed category
+/// list — every currently-active service-booking category (not the
+/// grocery flow, which has its own "Essential Picks" strip) contributes a
+/// few items, so this strip reflects whatever categories the admin
+/// actually has today rather than a fixed guess.
+final popularServicesProvider = FutureProvider<List<ServiceItem>>((ref) async {
+  ref.keepAlive();
+  final categories = await ref.watch(categoriesProvider.future);
+  final serviceCategories = categories
+      .where((c) => c.flowType == CatalogFlowType.serviceBooking && c.isActive)
+      .toList();
+  if (serviceCategories.isEmpty) return const [];
+
+  final repo = ref.watch(catalogRepositoryProvider);
+  final results = await Future.wait(serviceCategories.map(
+    (c) => repo.getServicesByCategory(categoryId: c.id, categorySlug: c.slug),
+  ));
+
+  final items = <ServiceItem>[];
+  for (final result in results) {
+    if (result is Success<List<ServiceItem>>) items.addAll(result.data);
+  }
+  return items;
 });

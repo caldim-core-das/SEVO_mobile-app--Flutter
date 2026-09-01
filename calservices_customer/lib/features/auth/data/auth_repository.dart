@@ -7,6 +7,7 @@ import '../../../core/errors/api_error.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/network/response_normalizer.dart';
 import '../../../core/storage/secure_storage.dart';
+import '../../../core/utils/app_logger.dart';
 import '../domain/auth_models.dart';
 
 /// Auth repository — all authentication API calls.
@@ -92,24 +93,45 @@ class AuthRepository {
 
   // ── Profile Complete ─────────────────────────────────────────────────────
   /// POST /auth/customer/profile/complete/
+  ///
+  /// Fixed 2026-08-27: the live backend rejected every call here with
+  /// "customer_id and full_name are required." — confirmed by testing on
+  /// device — because this was sending `name`/`email` only. The backend
+  /// wants `customer_id` (the authenticated user's own id) and `full_name`
+  /// specifically. Both the old and new field names are sent together so
+  /// this keeps working if the contract is later normalized on either side.
   Future<Result<UserProfile>> completeProfile({
     required String name,
     String? email,
+    int? customerId,
   }) async {
     try {
       final response = await api.post(
         '/auth/customer/profile/complete/',
         data: {
+          if (customerId != null && customerId > 0) 'customer_id': customerId,
+          'full_name': name,
           'name': name,
           if (email != null && email.isNotEmpty) 'email': email,
         },
       );
-      return ResponseNormalizer.extract(
+      final result = ResponseNormalizer.extract(
         response,
         (json) => UserProfile.fromJson(
           json is Map ? Map<String, dynamic>.from(json) : <String, dynamic>{},
         ),
       );
+      // Fixed 2026-08-27: this previously updated only the in-memory auth
+      // state (via AuthNotifier.completeProfile) and never wrote the new
+      // name/email back to secure storage. The very next time the stored
+      // session was restored on app start — or if the background
+      // /auth/me/ resync happened to fail — restoreSession() would read
+      // the OLD cached user JSON and show the pre-edit name again. Persist
+      // the updated profile here so the edit sticks across restarts.
+      if (result is Success<UserProfile>) {
+        await storage.setUserJson(jsonEncode(result.data.toJson()));
+      }
+      return result;
     } on Exception catch (e) {
       return Failure(_toError(e));
     }
@@ -130,17 +152,33 @@ class AuthRepository {
   /// Restores session from local storage. Returns null if no token found.
   /// NOTE: Call [validateSession] or [fetchProfile] to verify/sync the token with the server.
   Future<UserProfile?> restoreSession() async {
-    if (!await storage.hasAccessToken()) return null;
+    final hasToken = await storage.hasAccessToken();
+    final refreshToken = await storage.getRefreshToken();
+    AppLogger.d('[P0-AUTH]', 'TOKEN_LOAD: hasAccessToken=$hasToken, hasRefreshToken=${refreshToken?.isNotEmpty == true}');
+    if (!hasToken) {
+      AppLogger.d('[P0-AUTH]', 'TOKEN_LOAD: No access token found in secure storage. Purging stale keys.');
+      await storage.clearAll();
+      return null;
+    }
     final userJson = await storage.getUserJson();
+    AppLogger.d('[P0-AUTH]', 'TOKEN_LOAD: userJsonPresent=${userJson?.isNotEmpty == true}');
     if (userJson != null && userJson.isNotEmpty) {
       try {
         final decoded = jsonDecode(userJson);
-        return UserProfile.fromJson(
+        final user = UserProfile.fromJson(
           Map<String, dynamic>.from(decoded as Map),
         );
-      } catch (_) {}
+        if (!user.isGuest) {
+          // Phone number is intentionally not logged — user id is enough to trace the flow.
+          AppLogger.d('[P0-AUTH]', 'TOKEN_LOAD: restored user profile id=${user.id}');
+          return user;
+        }
+      } catch (e) {
+        AppLogger.d('[P0-AUTH]', 'TOKEN_LOAD: failed to parse user JSON: $e');
+      }
     }
     // Token exists but cached user JSON is missing/corrupt — restore with placeholder and let fetchProfile() populate it
+    AppLogger.d('[P0-AUTH]', 'TOKEN_LOAD: token exists, placeholder profile returned');
     return const UserProfile(id: 0, phone: '');
   }
 
@@ -151,6 +189,7 @@ class AuthRepository {
   Future<UserProfile?> fetchProfile() async {
     if (!await storage.hasAccessToken()) return null;
     try {
+      AppLogger.d('[P0-AUTH]', 'PROFILE_LOAD: calling GET /api/auth/me/ ...');
       final response = await api.get('/auth/me/');
       if (response.statusCode == 200) {
         final data = response.data;
@@ -162,13 +201,14 @@ class AuthRepository {
                   ? Map<String, dynamic>.from(dataMap['user'] as Map)
                   : dataMap);
           final updated = UserProfile.fromJson(userMap);
+          AppLogger.d('[P0-AUTH]', 'PROFILE_LOAD: success for user id=${updated.id}');
           await storage.setUserJson(jsonEncode(updated.toJson()));
           return updated;
         }
       }
       return null;
-    } catch (_) {
-      // Network error / offline / timeout — do NOT clear storage!
+    } catch (e) {
+      AppLogger.d('[P0-AUTH]', 'PROFILE_LOAD: GET /api/auth/me/ failed (non-destructive): $e');
       return null;
     }
   }

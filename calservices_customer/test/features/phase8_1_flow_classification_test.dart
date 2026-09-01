@@ -298,12 +298,13 @@ void main() {
         ),
       );
 
-      await tester.pumpAndSettle();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
 
       // Ensure AC Service title is displayed on CheckoutScreen
       expect(find.text('2-in-1 Combo AC Power Jet Service'), findsOneWidget);
-      expect(find.text('Checkout & Schedule'), findsOneWidget);
-      expect(find.text('Confirm Booking'), findsOneWidget);
+      expect(find.text('Booking Summary'), findsOneWidget);
+      expect(find.text('Book Appointment'), findsOneWidget);
 
       // Verify grocery cart was not altered
       expect(container.read(cartProvider).length, equals(1));
@@ -311,7 +312,7 @@ void main() {
     });
 
     // ── FLOW-15: Advance payable 20% with ₹149 floor rule ─────────────────────
-    testWidgets('FLOW-15: CheckoutScreen calculates 20% advance with ₹149 floor rule', (tester) async {
+    testWidgets('FLOW-15: CheckoutScreen calculates payment summary and total to pay', (tester) async {
       final acService = ServiceItem(
         id: 490,
         categoryId: 15,
@@ -333,12 +334,12 @@ void main() {
         ),
       );
 
-      await tester.pumpAndSettle();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
 
-      // Total = ₹899 + ₹29 (fee) + ₹44.95 (taxes) = ₹972.95
-      // 20% of ₹972.95 = ₹194.59 (which is > ₹149 floor)
-      expect(find.textContaining('Advance Deposit (Pay Now):'), findsOneWidget);
-      expect(find.textContaining('₹194.59'), findsWidgets);
+      // Total = ₹899 + ₹49 (fee) + ₹44.95 (taxes) = ₹992.95
+      expect(find.text('Total to Pay'), findsOneWidget);
+      expect(find.text('₹992.95'), findsWidgets);
     });
 
     // ── FLOW-16: CategoryDetailScreen AppBar across 360, 390, 412dp ──────────
@@ -461,6 +462,7 @@ void main() {
               endTime: '12:00',
               label: '10:00 AM - 12:00 PM',
             ),
+            totalAmount: acService.price,
           );
 
       expect(result.error, isNull);

@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'app_colors.dart';
 
-/// CalServices Material 3 theme.
+/// SEVO / CalServices Material 3 theme matching reference mobile design.
 abstract final class AppTheme {
   AppTheme._();
 
@@ -13,9 +13,9 @@ abstract final class AppTheme {
           brightness: Brightness.light,
           primary: AppColors.primary,
           onPrimary: AppColors.textOnPrimary,
-          primaryContainer: AppColors.surfaceVariant,
+          primaryContainer: AppColors.primaryLight,
           onPrimaryContainer: AppColors.primaryDark,
-          secondary: AppColors.accent,
+          secondary: AppColors.navy,
           onSecondary: AppColors.textOnPrimary,
           error: AppColors.error,
           onError: AppColors.textOnPrimary,
@@ -36,7 +36,7 @@ abstract final class AppTheme {
         bottomNavigationBarTheme: _bottomNavTheme,
         dividerTheme: const DividerThemeData(
           color: AppColors.divider,
-          thickness: 1,
+          thickness: 0.8,
         ),
         pageTransitionsTheme: const PageTransitionsTheme(
           builders: {
@@ -49,24 +49,24 @@ abstract final class AppTheme {
   static TextTheme get _textTheme => GoogleFonts.interTextTheme(
         const TextTheme(
           displayLarge: TextStyle(
-            fontSize: 36,
-            fontWeight: FontWeight.w700,
+            fontSize: 32,
+            fontWeight: FontWeight.w800,
             color: AppColors.textPrimary,
             letterSpacing: -0.5,
           ),
           displayMedium: TextStyle(
-            fontSize: 28,
+            fontSize: 26,
             fontWeight: FontWeight.w700,
             color: AppColors.textPrimary,
           ),
           headlineLarge: TextStyle(
-            fontSize: 24,
-            fontWeight: FontWeight.w600,
+            fontSize: 22,
+            fontWeight: FontWeight.w700,
             color: AppColors.textPrimary,
           ),
           headlineMedium: TextStyle(
             fontSize: 20,
-            fontWeight: FontWeight.w600,
+            fontWeight: FontWeight.w700,
             color: AppColors.textPrimary,
           ),
           headlineSmall: TextStyle(
@@ -81,16 +81,16 @@ abstract final class AppTheme {
           ),
           titleMedium: TextStyle(
             fontSize: 15,
-            fontWeight: FontWeight.w500,
+            fontWeight: FontWeight.w600,
             color: AppColors.textPrimary,
           ),
           titleSmall: TextStyle(
             fontSize: 14,
-            fontWeight: FontWeight.w500,
+            fontWeight: FontWeight.w600,
             color: AppColors.textPrimary,
           ),
           bodyLarge: TextStyle(
-            fontSize: 16,
+            fontSize: 15,
             fontWeight: FontWeight.w400,
             color: AppColors.textPrimary,
           ),
@@ -108,7 +108,7 @@ abstract final class AppTheme {
             fontSize: 15,
             fontWeight: FontWeight.w600,
             color: AppColors.textOnPrimary,
-            letterSpacing: 0.2,
+            letterSpacing: 0.1,
           ),
           labelMedium: TextStyle(
             fontSize: 13,
@@ -128,11 +128,11 @@ abstract final class AppTheme {
     backgroundColor: AppColors.surface,
     foregroundColor: AppColors.textPrimary,
     elevation: 0,
-    scrolledUnderElevation: 1,
+    scrolledUnderElevation: 0.5,
     centerTitle: false,
     titleTextStyle: TextStyle(
       fontSize: 18,
-      fontWeight: FontWeight.w600,
+      fontWeight: FontWeight.w700,
       color: AppColors.textPrimary,
     ),
     iconTheme: IconThemeData(color: AppColors.textPrimary),
@@ -146,11 +146,11 @@ abstract final class AppTheme {
           foregroundColor: AppColors.textOnPrimary,
           minimumSize: const Size(double.infinity, 52),
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(12),
+            borderRadius: BorderRadius.circular(14),
           ),
           textStyle: const TextStyle(
             fontSize: 15,
-            fontWeight: FontWeight.w600,
+            fontWeight: FontWeight.w700,
           ),
           elevation: 0,
         ),
@@ -163,12 +163,13 @@ abstract final class AppTheme {
           foregroundColor: AppColors.textOnPrimary,
           minimumSize: const Size(double.infinity, 52),
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(12),
+            borderRadius: BorderRadius.circular(14),
           ),
           textStyle: const TextStyle(
             fontSize: 15,
-            fontWeight: FontWeight.w600,
+            fontWeight: FontWeight.w700,
           ),
+          elevation: 0,
         ),
       );
 
@@ -178,7 +179,7 @@ abstract final class AppTheme {
           foregroundColor: AppColors.primary,
           minimumSize: const Size(double.infinity, 52),
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(12),
+            borderRadius: BorderRadius.circular(14),
           ),
           side: const BorderSide(color: AppColors.primary, width: 1.5),
           textStyle: const TextStyle(
@@ -205,23 +206,23 @@ abstract final class AppTheme {
     fillColor: AppColors.surface,
     contentPadding: EdgeInsets.symmetric(horizontal: 16, vertical: 14),
     border: OutlineInputBorder(
-      borderRadius: BorderRadius.all(Radius.circular(12)),
+      borderRadius: BorderRadius.all(Radius.circular(14)),
       borderSide: BorderSide(color: AppColors.border),
     ),
     enabledBorder: OutlineInputBorder(
-      borderRadius: BorderRadius.all(Radius.circular(12)),
+      borderRadius: BorderRadius.all(Radius.circular(14)),
       borderSide: BorderSide(color: AppColors.border),
     ),
     focusedBorder: OutlineInputBorder(
-      borderRadius: BorderRadius.all(Radius.circular(12)),
+      borderRadius: BorderRadius.all(Radius.circular(14)),
       borderSide: BorderSide(color: AppColors.primary, width: 2),
     ),
     errorBorder: OutlineInputBorder(
-      borderRadius: BorderRadius.all(Radius.circular(12)),
+      borderRadius: BorderRadius.all(Radius.circular(14)),
       borderSide: BorderSide(color: AppColors.error),
     ),
     focusedErrorBorder: OutlineInputBorder(
-      borderRadius: BorderRadius.all(Radius.circular(12)),
+      borderRadius: BorderRadius.all(Radius.circular(14)),
       borderSide: BorderSide(color: AppColors.error, width: 2),
     ),
     hintStyle: TextStyle(
@@ -234,10 +235,11 @@ abstract final class AppTheme {
   // ── Cards ───────────────────────────────────────────────────────────────────
   static const CardThemeData _cardTheme = CardThemeData(
     color: AppColors.cardSurface,
-    elevation: 1,
-    shadowColor: Color(0x1A000000),
+    elevation: 0,
+    shadowColor: Colors.transparent,
     shape: RoundedRectangleBorder(
-      borderRadius: BorderRadius.all(Radius.circular(12)),
+      borderRadius: BorderRadius.all(Radius.circular(16)),
+      side: BorderSide(color: AppColors.border, width: 0.8),
     ),
     margin: EdgeInsets.zero,
   );
@@ -245,7 +247,7 @@ abstract final class AppTheme {
   // ── Chips ───────────────────────────────────────────────────────────────────
   static final ChipThemeData _chipTheme = ChipThemeData(
     backgroundColor: AppColors.surface,
-    selectedColor: AppColors.surfaceVariant,
+    selectedColor: AppColors.primaryLight,
     disabledColor: AppColors.divider,
     labelStyle: const TextStyle(
       fontSize: 13,
@@ -257,7 +259,7 @@ abstract final class AppTheme {
       fontWeight: FontWeight.w600,
       color: AppColors.primaryDark,
     ),
-    side: const BorderSide(color: AppColors.border),
+    side: const BorderSide(color: AppColors.border, width: 0.8),
     shape: const RoundedRectangleBorder(
       borderRadius: BorderRadius.all(Radius.circular(20)),
     ),
@@ -270,7 +272,7 @@ abstract final class AppTheme {
       BottomNavigationBarThemeData(
     backgroundColor: AppColors.surface,
     selectedItemColor: AppColors.primary,
-    unselectedItemColor: AppColors.textHint,
+    unselectedItemColor: AppColors.textSecondary,
     selectedLabelStyle:
         TextStyle(fontSize: 11, fontWeight: FontWeight.w600),
     unselectedLabelStyle: TextStyle(fontSize: 11),

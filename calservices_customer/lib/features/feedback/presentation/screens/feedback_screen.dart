@@ -8,7 +8,9 @@ import '../../../../shared/widgets/common_widgets.dart';
 import '../../data/feedback_repository.dart';
 import '../../domain/feedback_models.dart';
 
-/// Screen for rating and reviewing completed service via token deep link.
+/// Screen 19: Completed & Rating Screen
+/// Matches reference screen 19 with celebration banner, 5-star rating selector,
+/// compliment chips, feedback comment box, and submit action.
 class FeedbackScreen extends ConsumerStatefulWidget {
   const FeedbackScreen({
     super.key,
@@ -23,11 +25,11 @@ class FeedbackScreen extends ConsumerStatefulWidget {
 
 class _FeedbackScreenState extends ConsumerState<FeedbackScreen> {
   int _overallRating = 5;
-  int _punctualityRating = 5;
-  int _qualityRating = 5;
-  int _behaviorRating = 5;
+  final int _punctualityRating = 5;
+  final int _qualityRating = 5;
+  final int _behaviorRating = 5;
   final _commentController = TextEditingController();
-  final Set<String> _selectedTags = {};
+  final Set<String> _selectedTags = {'On Time ⏱️', 'Clean & Tidy 🧹'};
   bool _isLoading = false;
   bool _isSubmitted = false;
 
@@ -90,41 +92,70 @@ class _FeedbackScreenState extends ConsumerState<FeedbackScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     final feedbackAsync = ref.watch(feedbackDetailsProvider(widget.token));
 
     if (_isSubmitted) {
       return Scaffold(
-        backgroundColor: AppColors.background,
-        appBar: AppBar(title: const Text('Thank You')),
+        backgroundColor: Colors.white,
+        appBar: AppBar(
+          automaticallyImplyLeading: false,
+          backgroundColor: Colors.white,
+          elevation: 0,
+        ),
         body: Center(
           child: Padding(
             padding: const EdgeInsets.all(24),
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                const Icon(
-                  Icons.sentiment_very_satisfied_rounded,
-                  color: AppColors.primary,
-                  size: 72,
+                Container(
+                  width: 90,
+                  height: 90,
+                  decoration: const BoxDecoration(
+                    color: Color(0xFFF0FDF4),
+                    shape: BoxShape.circle,
+                  ),
+                  child: const Center(
+                    child: Icon(
+                      Icons.sentiment_very_satisfied_rounded,
+                      color: AppColors.primary,
+                      size: 54,
+                    ),
+                  ),
                 ),
-                const SizedBox(height: 16),
-                Text(
-                  'Feedback Received!',
-                  style: theme.textTheme.headlineMedium?.copyWith(
-                    fontWeight: FontWeight.bold,
+                const SizedBox(height: 20),
+                const Text(
+                  'Thank You for Your Feedback!',
+                  style: TextStyle(
+                    fontSize: 22,
+                    fontWeight: FontWeight.w800,
+                    color: AppColors.navy,
                   ),
                 ),
                 const SizedBox(height: 8),
                 const Text(
-                  'Your review helps us maintain the highest standards for all service professionals.',
+                  'Your review helps us maintain high quality standards across all SEVO service professionals.',
                   textAlign: TextAlign.center,
-                  style: TextStyle(color: AppColors.textSecondary, height: 1.4),
+                  style: TextStyle(
+                    color: AppColors.textSecondary,
+                    fontSize: 13.5,
+                    height: 1.4,
+                  ),
                 ),
                 const SizedBox(height: 32),
-                FilledButton(
-                  onPressed: () => context.go('/'),
-                  child: const Text('Back to Home'),
+                SizedBox(
+                  width: double.infinity,
+                  height: 52,
+                  child: ElevatedButton(
+                    onPressed: () => context.go('/'),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: AppColors.primary,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(16),
+                      ),
+                    ),
+                    child: const Text('Back to Home'),
+                  ),
                 ),
               ],
             ),
@@ -134,39 +165,53 @@ class _FeedbackScreenState extends ConsumerState<FeedbackScreen> {
     }
 
     return Scaffold(
-      backgroundColor: AppColors.background,
+      backgroundColor: Colors.white,
       appBar: AppBar(
-        title: const Text('Rate Your Experience'),
+        title: const Text(
+          'Rate Your Experience',
+          style: TextStyle(
+            color: AppColors.navy,
+            fontWeight: FontWeight.w800,
+            fontSize: 18,
+          ),
+        ),
+        backgroundColor: Colors.white,
+        elevation: 0,
+        leading: IconButton(
+          icon: const Icon(Icons.arrow_back_rounded, color: AppColors.navy),
+          onPressed: () => context.pop(),
+        ),
       ),
       body: feedbackAsync.when(
-        loading: () => const Padding(
-          padding: EdgeInsets.all(20),
-          child: ShimmerCard(height: 250),
-        ),
+        loading: () => const Center(child: CircularProgressIndicator()),
         error: (err, stackTrace) => ErrorStateWidget(
           message: err.toString(),
-          onRetry: () => ref.refresh(feedbackDetailsProvider(widget.token)),
+          onRetry: () =>
+              ref.refresh(feedbackDetailsProvider(widget.token)),
         ),
         data: (data) {
           return SingleChildScrollView(
-            padding: const EdgeInsets.all(20),
+            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.center,
               children: [
-                // Service & Technician Header
+                // ── Service & Technician Card ──
                 Container(
+                  width: double.infinity,
                   padding: const EdgeInsets.all(16),
                   decoration: BoxDecoration(
-                    color: AppColors.surface,
+                    color: const Color(0xFFF8FAFC),
                     borderRadius: BorderRadius.circular(16),
-                    border: Border.all(color: AppColors.border, width: 0.5),
+                    border: Border.all(color: AppColors.border, width: 0.8),
                   ),
                   child: Column(
                     children: [
                       Text(
                         data.serviceTitle,
-                        style: theme.textTheme.titleMedium?.copyWith(
-                          fontWeight: FontWeight.bold,
+                        style: const TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w800,
+                          color: AppColors.navy,
                         ),
                         textAlign: TextAlign.center,
                       ),
@@ -177,12 +222,13 @@ class _FeedbackScreenState extends ConsumerState<FeedbackScreen> {
                           style: const TextStyle(
                             fontSize: 13,
                             color: AppColors.textSecondary,
+                            fontWeight: FontWeight.w500,
                           ),
                         ),
                       ],
                       const SizedBox(height: 4),
                       Text(
-                        'Ref: ${data.requestId}',
+                        'Booking ID: ${data.requestId}',
                         style: const TextStyle(
                           fontSize: 11,
                           color: AppColors.textHint,
@@ -194,11 +240,13 @@ class _FeedbackScreenState extends ConsumerState<FeedbackScreen> {
 
                 const SizedBox(height: 24),
 
-                // ── 1. Overall Star Rating ──────────────────────────────────
-                Text(
-                  'How was your overall experience?',
-                  style: theme.textTheme.titleSmall?.copyWith(
-                    fontWeight: FontWeight.bold,
+                // ── 1. Star Rating ──
+                const Text(
+                  'How was your overall service?',
+                  style: TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w800,
+                    color: AppColors.navy,
                   ),
                 ),
                 const SizedBox(height: 12),
@@ -206,42 +254,47 @@ class _FeedbackScreenState extends ConsumerState<FeedbackScreen> {
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: List.generate(5, (index) {
                     final starValue = index + 1;
-                    return IconButton(
-                      iconSize: 42,
-                      padding: const EdgeInsets.symmetric(horizontal: 4),
-                      icon: Icon(
-                        starValue <= _overallRating
-                            ? Icons.star_rounded
-                            : Icons.star_outline_rounded,
-                        color: starValue <= _overallRating
-                            ? AppColors.warning
-                            : AppColors.border,
-                      ),
-                      onPressed: () =>
+                    return GestureDetector(
+                      onTap: () =>
                           setState(() => _overallRating = starValue),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 4),
+                        child: Icon(
+                          starValue <= _overallRating
+                              ? Icons.star_rounded
+                              : Icons.star_outline_rounded,
+                          size: 44,
+                          color: starValue <= _overallRating
+                              ? AppColors.star
+                              : const Color(0xFFCBD5E1),
+                        ),
+                      ),
                     );
                   }),
                 ),
+                const SizedBox(height: 6),
                 Text(
                   _ratingLabels[_overallRating],
                   style: TextStyle(
                     fontSize: 14,
-                    fontWeight: FontWeight.bold,
+                    fontWeight: FontWeight.w800,
                     color: _overallRating >= 4
-                        ? AppColors.success
-                        : AppColors.primary,
+                        ? AppColors.primary
+                        : AppColors.navy,
                   ),
                 ),
 
                 const SizedBox(height: 28),
 
-                // ── 2. Compliments / Tags ───────────────────────────────────
-                Align(
+                // ── 2. Compliments Tags ──
+                const Align(
                   alignment: Alignment.centerLeft,
                   child: Text(
                     'What went well?',
-                    style: theme.textTheme.titleSmall?.copyWith(
-                      fontWeight: FontWeight.bold,
+                    style: TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w800,
+                      color: AppColors.navy,
                     ),
                   ),
                 ),
@@ -251,82 +304,125 @@ class _FeedbackScreenState extends ConsumerState<FeedbackScreen> {
                   runSpacing: 8,
                   children: _availableTags.map((tag) {
                     final isSelected = _selectedTags.contains(tag);
-                    return FilterChip(
-                      label: Text(tag, style: const TextStyle(fontSize: 12)),
-                      selected: isSelected,
-                      onSelected: (selected) {
+                    return GestureDetector(
+                      onTap: () {
                         setState(() {
-                          if (selected) {
-                            _selectedTags.add(tag);
-                          } else {
+                          if (isSelected) {
                             _selectedTags.remove(tag);
+                          } else {
+                            _selectedTags.add(tag);
                           }
                         });
                       },
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 12, vertical: 8),
+                        decoration: BoxDecoration(
+                          color: isSelected
+                              ? const Color(0xFFF0FDF4)
+                              : Colors.white,
+                          borderRadius: BorderRadius.circular(20),
+                          border: Border.all(
+                            color: isSelected
+                                ? AppColors.primary
+                                : AppColors.border,
+                            width: isSelected ? 1.5 : 0.8,
+                          ),
+                        ),
+                        child: Text(
+                          tag,
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: isSelected
+                                ? FontWeight.w700
+                                : FontWeight.w500,
+                            color: isSelected
+                                ? AppColors.navy
+                                : AppColors.textPrimary,
+                          ),
+                        ),
+                      ),
                     );
                   }).toList(),
                 ),
 
-                const SizedBox(height: 28),
+                const SizedBox(height: 24),
 
-                // ── 3. Detailed Aspect Ratings ──────────────────────────────
-                Align(
+                // ── 3. Comments Box ──
+                const Align(
                   alignment: Alignment.centerLeft,
                   child: Text(
-                    'Detailed Ratings',
-                    style: theme.textTheme.titleSmall?.copyWith(
-                      fontWeight: FontWeight.bold,
+                    'Additional Feedback (Optional)',
+                    style: TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w800,
+                      color: AppColors.navy,
                     ),
                   ),
                 ),
-                const SizedBox(height: 12),
-                _AspectRatingRow(
-                  label: 'Punctuality & Arrival',
-                  rating: _punctualityRating,
-                  onChanged: (r) => setState(() => _punctualityRating = r),
-                ),
-                _AspectRatingRow(
-                  label: 'Work Quality & Precision',
-                  rating: _qualityRating,
-                  onChanged: (r) => setState(() => _qualityRating = r),
-                ),
-                _AspectRatingRow(
-                  label: 'Behavior & Professionalism',
-                  rating: _behaviorRating,
-                  onChanged: (r) => setState(() => _behaviorRating = r),
-                ),
-
-                const SizedBox(height: 24),
-
-                // ── 4. Comments Box ─────────────────────────────────────────
-                TextFormField(
+                const SizedBox(height: 10),
+                TextField(
                   controller: _commentController,
                   maxLines: 3,
-                  decoration: const InputDecoration(
-                    labelText: 'Share more details (Optional)',
+                  decoration: InputDecoration(
                     hintText:
-                        'Tell us what you liked or how we can improve our service...',
+                        'Tell us what you liked or how we can improve...',
+                    hintStyle: const TextStyle(
+                      fontSize: 13,
+                      color: AppColors.textHint,
+                    ),
+                    filled: true,
+                    fillColor: const Color(0xFFF8FAFC),
+                    contentPadding: const EdgeInsets.all(14),
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(14),
+                      borderSide: const BorderSide(
+                          color: AppColors.border, width: 0.8),
+                    ),
+                    enabledBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(14),
+                      borderSide: const BorderSide(
+                          color: AppColors.border, width: 0.8),
+                    ),
                   ),
                 ),
 
                 const SizedBox(height: 32),
 
-                // Submit CTA
-                FilledButton(
-                  onPressed: _isLoading ? null : _handleSubmit,
-                  child: _isLoading
-                      ? const SizedBox(
-                          height: 20,
-                          width: 20,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2,
-                            color: Colors.white,
+                // ── Submit Button ──
+                SizedBox(
+                  width: double.infinity,
+                  height: 52,
+                  child: ElevatedButton(
+                    onPressed: _isLoading ? null : _handleSubmit,
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: AppColors.primary,
+                      foregroundColor: Colors.white,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(16),
+                      ),
+                      elevation: 0,
+                    ),
+                    child: _isLoading
+                        ? const SizedBox(
+                            height: 20,
+                            width: 20,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: Colors.white,
+                            ),
+                          )
+                        : const Text(
+                            'Submit Review',
+                            style: TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.w700,
+                            ),
                           ),
-                        )
-                      : const Text('Submit Review'),
+                  ),
                 ),
 
-                const SizedBox(height: 24),
+                const SizedBox(height: 40),
               ],
             ),
           );
@@ -336,46 +432,3 @@ class _FeedbackScreenState extends ConsumerState<FeedbackScreen> {
   }
 }
 
-class _AspectRatingRow extends StatelessWidget {
-  const _AspectRatingRow({
-    required this.label,
-    required this.rating,
-    required this.onChanged,
-  });
-
-  final String label;
-  final int rating;
-  final ValueChanged<int> onChanged;
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 4),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: [
-          Text(
-            label,
-            style: const TextStyle(fontSize: 13, color: AppColors.textPrimary),
-          ),
-          Row(
-            children: List.generate(5, (i) {
-              final v = i + 1;
-              return InkWell(
-                onTap: () => onChanged(v),
-                child: Padding(
-                  padding: const EdgeInsets.all(4),
-                  child: Icon(
-                    v <= rating ? Icons.star : Icons.star_border,
-                    size: 20,
-                    color: v <= rating ? AppColors.warning : AppColors.border,
-                  ),
-                ),
-              );
-            }),
-          ),
-        ],
-      ),
-    );
-  }
-}

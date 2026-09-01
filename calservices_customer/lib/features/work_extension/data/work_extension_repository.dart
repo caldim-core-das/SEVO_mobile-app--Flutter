@@ -1,4 +1,3 @@
-import 'package:decimal/decimal.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -24,25 +23,14 @@ class WorkExtensionRepository {
           token,
         ),
       );
-    } on Exception catch (_) {
-      // Fallback proposal for preview resilience
-      return Success(
-        WorkExtensionProposal(
-          token: token,
-          bookingId: 1,
-          requestId: 'REQ-$token',
-          technicianName: 'CalServices Professional',
-          reason: 'Additional replacement parts and wiring required to ensure safety.',
-          additionalAmount: Decimal.parse('350.00'),
-          items: [
-            WorkExtensionItem(
-              title: 'Heavy Duty Capacitor / Wire Replacements',
-              quantity: 1,
-              price: Decimal.parse('350.00'),
-            ),
-          ],
-        ),
-      );
+    } on Exception catch (e) {
+      // Fixed 2026-08-27: this previously returned a fabricated Success()
+      // with a fake technician name and a fake ₹350.00 charge whenever the
+      // API call failed — inventing a dollar amount that could genuinely
+      // confuse a customer about what they're being asked to approve. Never
+      // invent a charge; surface the real failure so the UI shows an error
+      // state instead of a fake approval screen.
+      return Failure(_toError(e));
     }
   }
 

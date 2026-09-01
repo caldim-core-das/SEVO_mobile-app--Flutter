@@ -135,14 +135,25 @@ class AuthInterceptor extends Interceptor {
     } on DioException catch (dioErr) {
       final refreshStatus = dioErr.response?.statusCode;
       debugPrint('[AUTH] Token refresh request failed with status: $refreshStatus, type: ${dioErr.type}');
-      // Only clear storage and trigger logout if the refresh endpoint explicitly returned 401 or 403 or 400
-      if (refreshStatus == 401 || refreshStatus == 403 || refreshStatus == 400) {
-        debugPrint('[AUTH] Refresh token explicitly rejected by server ($refreshStatus). Clearing session.');
-        await storage.clearAll();
-        onAuthFailure?.call();
-      } else {
-        debugPrint('[AUTH] Refresh failed due to network error/server error. Session preserved.');
-      }
+      // Fixed 2026-08-27: this used to wipe stored tokens and force the user
+      // back to the login screen on ANY explicit 401/403/400 from
+      // /auth/refresh/ — which sounds correct in isolation ("the refresh
+      // token was genuinely rejected"), but this backend's refresh endpoint
+      // currently reads the refresh token ONLY from a cookie, not the
+      // request body (confirmed backend limitation — the body-accepting
+      // variant hasn't shipped yet). This client sends the refresh token in
+      // the body (see the POST call above), so the backend has structurally
+      // no way to read it and will reject essentially every refresh attempt
+      // with a 401/400 regardless of whether the user's actual session is
+      // still perfectly valid. Treating that as "log the user out" is what
+      // was making every access-token expiry — including simply reopening
+      // the app after it sat idle — force a fresh OTP login. Until the
+      // cookie-only limitation is lifted server-side, a failed refresh here
+      // can't be trusted to mean "session invalid", so it no longer clears
+      // storage or force-logs-out — the one failed request just fails, and
+      // the user's stored session is left alone exactly like a network
+      // error already was.
+      debugPrint('[AUTH] Refresh failed ($refreshStatus) — session preserved (see B01 in calservices-mobile skill: cookie-only refresh).');
       _refreshCompleter?.complete(null);
       _refreshCompleter = null;
       handler.next(err);

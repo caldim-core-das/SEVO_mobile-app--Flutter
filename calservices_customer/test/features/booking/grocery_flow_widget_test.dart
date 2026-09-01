@@ -71,7 +71,8 @@ void main() {
           child: ServiceCard(service: beetroot),
         ),
       );
-      await tester.pumpAndSettle();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
 
       expect(find.text('Beetroot'), findsOneWidget);
       expect(find.text('₹37'), findsOneWidget);
@@ -80,7 +81,7 @@ void main() {
       expect(find.text('View Details'), findsNothing);
     });
 
-    testWidgets('Unauthenticated tap on ADD sets PendingCartAction and redirects to login without crash', (tester) async {
+    testWidgets('Guest tap on ADD adds item to cart directly and renders quantity stepper', (tester) async {
       final container = ProviderContainer(
         overrides: [
           currentUserProvider.overrideWithValue(null),
@@ -98,21 +99,23 @@ void main() {
           ),
         ),
       );
-      await tester.pumpAndSettle();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
 
       final addButton = find.text('ADD');
       expect(addButton, findsOneWidget);
       await tester.tap(addButton);
-      await tester.pumpAndSettle();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
 
-      final pending = container.read(pendingActionProvider);
-      expect(pending, isNotNull);
-      expect(pending!.service.id, equals(228));
-      expect(pending.actionType, equals(PendingCartActionType.addToCart));
-      expect(find.text('Login Screen'), findsOneWidget);
+      final cart = container.read(cartProvider);
+      expect(cart.length, equals(1));
+      expect(cart.first.service.id, equals(228));
+      expect(cart.first.quantity, equals(1));
+      expect(find.text('1'), findsOneWidget);
     });
 
-    testWidgets('Unauthenticated tap on BUY sets PendingCartAction for buy and redirects to login', (tester) async {
+    testWidgets('Guest tap on BUY adds item to cart and navigates to Cart screen', (tester) async {
       final container = ProviderContainer(
         overrides: [
           currentUserProvider.overrideWithValue(null),
@@ -130,21 +133,22 @@ void main() {
           ),
         ),
       );
-      await tester.pumpAndSettle();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
 
       final buyButton = find.text('BUY');
       expect(buyButton, findsOneWidget);
       await tester.tap(buyButton);
-      await tester.pumpAndSettle();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
 
-      final pending = container.read(pendingActionProvider);
-      expect(pending, isNotNull);
-      expect(pending!.service.id, equals(228));
-      expect(pending.actionType, equals(PendingCartActionType.buy));
-      expect(find.text('Login Screen'), findsOneWidget);
+      final cart = container.read(cartProvider);
+      expect(cart.length, equals(1));
+      expect(cart.first.service.id, equals(228));
+      expect(find.text('Cart Screen'), findsOneWidget);
     });
 
-    testWidgets('Authenticated tap on ADD increments cart and renders inline quantity stepper', (tester) async {
+    testWidgets('Tapping + and - steppers increments, decrements, and removes at 0', (tester) async {
       const testUser = UserProfile(
         id: 7988,
         phone: '9876543210',
@@ -169,10 +173,12 @@ void main() {
           ),
         ),
       );
-      await tester.pumpAndSettle();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
 
       await tester.tap(find.text('ADD'));
-      await tester.pumpAndSettle();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
 
       final cart = container.read(cartProvider);
       expect(cart.length, equals(1));
@@ -184,19 +190,22 @@ void main() {
       expect(find.byIcon(Icons.remove), findsOneWidget);
 
       await tester.tap(find.byIcon(Icons.add));
-      await tester.pumpAndSettle();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
 
       expect(container.read(cartProvider).first.quantity, equals(2));
       expect(find.text('2'), findsOneWidget);
 
       await tester.tap(find.byIcon(Icons.remove));
-      await tester.pumpAndSettle();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
 
       expect(container.read(cartProvider).first.quantity, equals(1));
       expect(find.text('1'), findsOneWidget);
 
       await tester.tap(find.byIcon(Icons.remove));
-      await tester.pumpAndSettle();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
 
       expect(container.read(cartProvider).isEmpty, isTrue);
       expect(find.text('ADD'), findsOneWidget);

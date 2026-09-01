@@ -1,3 +1,4 @@
+import 'package:decimal/decimal.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/errors/api_error.dart';
@@ -21,21 +22,19 @@ final myBookingsProvider =
 });
 
 /// Provider for a single booking detail.
+///
+/// Fixed 2026-08-27: this previously returned a stale cached [Booking] from
+/// `bookingActionControllerProvider` (whatever snapshot was left over from
+/// the last create/cancel/reschedule call) or from `myBookingsProvider`'s
+/// cached list, UNCONDITIONALLY and BEFORE ever attempting a live fetch.
+/// That meant the detail screen — and even its own "Refresh" button, which
+/// just calls `ref.refresh(bookingDetailProvider(id))` — could show a status
+/// that had been stale for hours while the bookings list (which fetches
+/// fresh) correctly showed the booking's real, current status. Always fetch
+/// live now; `BookingDetailScreen`'s `initialBooking` param already handles
+/// instant-paint UX from whatever the caller navigated with.
 final bookingDetailProvider =
     FutureProvider.family<Booking, int>((ref, id) async {
-  // Check action controller state first in case we just placed this booking
-  final actionState = ref.read(bookingActionControllerProvider).valueOrNull;
-  if (actionState != null && actionState.id == id) {
-    return actionState;
-  }
-
-  // Check myBookingsProvider cache next
-  final myBookings = ref.read(myBookingsProvider(null)).valueOrNull;
-  if (myBookings != null) {
-    final match = myBookings.where((b) => b.id == id).firstOrNull;
-    if (match != null) return match;
-  }
-
   final repo = ref.watch(bookingRepositoryProvider);
   final result = await repo.getBookingDetail(id);
 
@@ -57,6 +56,7 @@ class BookingActionController extends Notifier<AsyncValue<Booking?>> {
     List<CartItem>? customItems,
     required String date,
     required TimeSlot slot,
+    required Decimal totalAmount,
     String? specialInstructions,
     String? contactPhone,
   }) async {
@@ -88,9 +88,16 @@ class BookingActionController extends Notifier<AsyncValue<Booking?>> {
       addressId: selectedAddress.id,
       scheduledDate: date,
       scheduledTimeSlot: slot.label,
+      totalAmount: totalAmount,
       specialInstructions: specialInstructions,
       contactPhone: validPhone,
       customerName: currentUser?.name ?? 'Customer',
+      // Fixed 2026-08-27: forward the selected address's coordinates so the
+      // backend's ServiceRequest.latitude/longitude columns are actually
+      // populated instead of staying null for every booking — see the note
+      // in booking_repository.dart.
+      latitude: selectedAddress.latitude,
+      longitude: selectedAddress.longitude,
     );
 
     switch (result) {

@@ -66,6 +66,17 @@ class AppShell extends ConsumerWidget {
         cartItems.fold<int>(0, (sum, item) => sum + item.quantity);
 
     return Scaffold(
+      // Explicitly disable the FAB geometry animation on this persistent
+      // shell Scaffold. With go_router's ShellRoute nesting nearly every
+      // screen inside this single Scaffold, rapid route pushes/pops (or a
+      // rebuild from cartProvider changing the nav-bar badge) can land in
+      // the same frame as the framework's own FAB transition animation,
+      // which then tries to hit-test/lay out a RenderObject that has
+      // already been disposed — surfacing as "RenderBox was not laid out"
+      // / "Cannot hit test a render box that has never been laid out"
+      // under _FloatingActionButtonTransition. This app never uses a FAB
+      // here, so removing the animation removes the race entirely.
+      floatingActionButtonAnimator: FloatingActionButtonAnimator.noAnimation,
       body: child,
       bottomNavigationBar: Container(
         decoration: const BoxDecoration(
@@ -79,7 +90,7 @@ class AppShell extends ConsumerWidget {
           child: BottomNavigationBar(
             type: BottomNavigationBarType.fixed,
             backgroundColor: Colors.white,
-            selectedItemColor: const Color(0xFF0F766E),
+            selectedItemColor: AppColors.primary,
             unselectedItemColor: AppColors.textSecondary,
             selectedFontSize: 11,
             unselectedFontSize: 11,
@@ -92,13 +103,13 @@ class AppShell extends ConsumerWidget {
               if (tab.isCartTab && totalCartCount > 0) {
                 icon = Badge.count(
                   count: totalCartCount,
-                  backgroundColor: const Color(0xFF0F766E),
+                  backgroundColor: AppColors.primary,
                   textColor: Colors.white,
                   child: icon,
                 );
                 activeIcon = Badge.count(
                   count: totalCartCount,
-                  backgroundColor: const Color(0xFF0F766E),
+                  backgroundColor: AppColors.primary,
                   textColor: Colors.white,
                   child: activeIcon,
                 );

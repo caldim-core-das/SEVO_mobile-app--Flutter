@@ -45,19 +45,7 @@ class CartItem extends Equatable {
       };
 
   Map<String, dynamic> toStorageJson() => {
-        'service': {
-          'id': service.id,
-          'title': service.title,
-          'slug': service.slug,
-          'price': service.price.toString(),
-          if (service.discountedPrice != null)
-            'discounted_price': service.discountedPrice.toString(),
-          if (service.unit != null) 'unit': service.unit,
-          if (service.categoryId != null) 'category_id': service.categoryId,
-          if (service.categoryName != null) 'category_name': service.categoryName,
-          if (service.categorySlug != null) 'category_slug': service.categorySlug,
-          if (service.imageUrl != null) 'image': service.imageUrl,
-        },
+        'service': service.toJson(),
         'quantity': quantity,
         if (customNotes != null) 'custom_notes': customNotes,
       };
@@ -70,15 +58,16 @@ class CartItem extends Equatable {
     } else {
       srvMap = {
         'id': json['service_id'] ?? json['id'] ?? 1,
-        'title': json['title'] ?? 'Service',
-        'slug': json['slug'] ?? 'service',
-        'price': json['price'] ?? '0',
+        'title': json['title'] ?? json['service_title'] ?? 'Service',
+        'slug': json['slug'] ?? json['service_slug'] ?? 'service',
+        'price': json['price'] ?? json['unit_price'] ?? '0',
+        if (json['unit'] != null) 'unit': json['unit'],
       };
     }
     return CartItem(
       service: ServiceItem.fromJson(srvMap),
       quantity: parseInt(json['quantity'], fallback: 1),
-      customNotes: json['custom_notes']?.toString(),
+      customNotes: json['custom_notes']?.toString() ?? json['notes']?.toString(),
     );
   }
 
@@ -93,8 +82,8 @@ class TechnicianInfo extends Equatable {
     required this.name,
     this.phone,
     this.profilePictureUrl,
-    this.rating = 4.9,
-    this.completedJobsCount = 0,
+    this.rating,
+    this.completedJobsCount,
     this.currentLatitude,
     this.currentLongitude,
     this.trackingToken,
@@ -104,8 +93,13 @@ class TechnicianInfo extends Equatable {
   final String name;
   final String? phone;
   final String? profilePictureUrl;
-  final double rating;
-  final int completedJobsCount;
+  // Fixed 2026-08-27: rating/completedJobsCount previously defaulted to a
+  // hardcoded 4.9 / 0 whenever the backend omitted them, so every
+  // technician looked identically "4.9 stars" regardless of reality.
+  // Nullable now — the UI shows these only when the backend actually sent
+  // them, instead of inventing a rating no customer gave.
+  final double? rating;
+  final int? completedJobsCount;
   final double? currentLatitude;
   final double? currentLongitude;
   final String? trackingToken;
@@ -118,8 +112,8 @@ class TechnicianInfo extends Equatable {
       profilePictureUrl: ImageUrlHelper.resolve(
         json['profile_picture']?.toString() ?? json['avatar']?.toString(),
       ),
-      rating: parseDoubleOrNull(json['rating']) ?? 4.9,
-      completedJobsCount: parseInt(json['completed_jobs_count']),
+      rating: parseDoubleOrNull(json['rating']),
+      completedJobsCount: parseIntOrNull(json['completed_jobs_count']),
       currentLatitude: parseDoubleOrNull(json['latitude'] ?? json['current_lat']),
       currentLongitude: parseDoubleOrNull(json['longitude'] ?? json['current_lng']),
       trackingToken: json['tracking_token']?.toString() ?? json['token']?.toString(),
@@ -131,8 +125,8 @@ class TechnicianInfo extends Equatable {
         'name': name,
         if (phone != null) 'phone': phone,
         if (profilePictureUrl != null) 'profile_picture': profilePictureUrl,
-        'rating': rating,
-        'completed_jobs_count': completedJobsCount,
+        if (rating != null) 'rating': rating,
+        if (completedJobsCount != null) 'completed_jobs_count': completedJobsCount,
         if (currentLatitude != null) 'latitude': currentLatitude,
         if (currentLongitude != null) 'longitude': currentLongitude,
         if (trackingToken != null) 'tracking_token': trackingToken,
@@ -208,6 +202,17 @@ class Booking extends Equatable {
       status == 'assigned' ||
       status == 'in_progress';
   bool get isCompleted => status == 'completed';
+
+  /// Whether this booking is a grocery-supply order rather than a scheduled
+  /// service (AC, electrician, plumbing, cleaning, etc). Derived from the
+  /// items actually on the booking (via ServiceItem.flowType, which itself
+  /// comes from the live catalog's categoryId) — never hardcoded per
+  /// booking, so it stays correct however many item types a booking has.
+  /// A booking with no items resolves to "service" (the more common case
+  /// for a single scheduled visit that may not echo back cart items).
+  bool get isGroceryBooking =>
+      items.isNotEmpty &&
+      items.every((i) => i.service.flowType == CatalogFlowType.grocery);
   bool get isCancelled => status == 'cancelled';
 
   factory Booking.fromJson(Map<String, dynamic> json) {
@@ -269,8 +274,13 @@ class Booking extends Equatable {
       }
     }
 
+    // Fixed 2026-08-27: this previously fell back to a hardcoded ₹599 when
+    // none of total_amount/total/price were present — silently showing a
+    // fake bill amount instead of reflecting what was actually charged.
+    // Falls back to 0 now, which reads honestly as "amount unavailable"
+    // rather than a plausible-looking wrong number.
     final total = parseMoney(
-      json['total_amount'] ?? json['total'] ?? json['price'] ?? 599,
+      json['total_amount'] ?? json['total'] ?? json['price'] ?? 0,
     );
     final advance = parseMoneyOrNull(json['advance_amount'] ?? json['advance']) ??
         (total * Decimal.parse('0.2'));

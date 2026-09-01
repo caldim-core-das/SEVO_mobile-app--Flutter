@@ -34,35 +34,10 @@ void main() {
       expect(ImageUrlHelper.resolve('   '), isNull);
     });
 
-    test('Local fallback: Resolves nested /mockups/veg/ path preserving subdirectories', () {
-      const input = '/mockups/veg/beetroot.jpg';
-      final fallback = ImageUrlHelper.resolveLocalAssetFallback(input);
-      expect(fallback, equals('assets/images/mockups/veg/beetroot.jpg'));
-    });
-
-    test('Local fallback: Maps category_cleaning.png to service_cleaning.png', () {
-      const input = '/mockups/category_cleaning.png';
-      final fallback = ImageUrlHelper.resolveLocalAssetFallback(input);
-      expect(fallback, equals('assets/images/mockups/service_cleaning.png'));
-    });
-
-    test('Local fallback: Maps category_appliance.png to service_hvac.png', () {
-      const input = '/mockups/category_appliance.png';
-      final fallback = ImageUrlHelper.resolveLocalAssetFallback(input);
-      expect(fallback, equals('assets/images/mockups/service_hvac.png'));
-    });
-
-    test('Local fallback: Maps category_painting.png to wall_plastering_masonry.jpg', () {
-      const input = '/mockups/category_painting.png';
-      final fallback = ImageUrlHelper.resolveLocalAssetFallback(input);
-      expect(fallback, equals('assets/images/mockups/wall_plastering_masonry.jpg'));
-    });
-
-    test('Local fallback: Resolves /media/catalog/ path to catalog asset folder', () {
-      const input = '/media/catalog/catalog_458e0083382547608b7f87b613d388d9.webp';
-      final fallback = ImageUrlHelper.resolveLocalAssetFallback(input);
-      expect(fallback, equals('assets/images/mockups/catalog/catalog_458e0083382547608b7f87b613d388d9.webp'));
-    });
+    // Note: the Tier-2 "resolveLocalAssetFallback" local-asset fallback was
+    // removed as dead code (the bundled asset folders it pointed at were
+    // empty, so the method could never actually resolve anything real) —
+    // the tests that exercised it were removed here for the same reason.
 
     test('Category icon mapping provides Lucide parity Material icons', () {
       expect(

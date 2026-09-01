@@ -103,7 +103,11 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                               ),
                               label: Text(cat.name),
                               onPressed: () {
-                                context.push('/categories/${cat.slug}');
+                                // Fixed 2026-09-01: pass the real, live
+                                // Category straight through so the detail
+                                // screen never has to guess/re-match it.
+                                context.push('/categories/${cat.slug}',
+                                    extra: cat);
                               },
                             ),
                           )

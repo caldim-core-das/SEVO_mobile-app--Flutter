@@ -168,26 +168,35 @@ class _GroceryCartScreenState extends ConsumerState<GroceryCartScreen> {
         actions: [
           Padding(
             padding: const EdgeInsets.only(right: 12),
-            child: OutlinedButton.icon(
-              onPressed: () {
-                Share.share(
-                  'Check out my CalServices fresh grocery cart with ${cartSummary.itemCount} items worth ₹${cartSummary.total}!',
-                  subject: 'My CalServices Grocery Cart',
-                );
-              },
-              style: OutlinedButton.styleFrom(
-                foregroundColor: AppColors.textPrimary,
-                side: const BorderSide(color: AppColors.border),
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                minimumSize: const Size(0, 32),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(10),
+            // IntrinsicWidth: an AppBar's actions render in a Row, which
+            // hands non-Expanded children like this button an unbounded
+            // width for sizing — the exact condition that made
+            // FilledButton.icon's internal minimum-tap-target padding
+            // throw "BoxConstraints forces an infinite width" on the
+            // category screen's cart bar. Same button family, same risk
+            // here, so it gets the same fix pre-emptively.
+            child: IntrinsicWidth(
+              child: OutlinedButton.icon(
+                onPressed: () {
+                  Share.share(
+                    'Check out my CalServices fresh grocery cart with ${cartSummary.itemCount} items worth ₹${cartSummary.total}!',
+                    subject: 'My CalServices Grocery Cart',
+                  );
+                },
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: AppColors.textPrimary,
+                  side: const BorderSide(color: AppColors.border),
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                  minimumSize: const Size(0, 32),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(10),
+                  ),
                 ),
-              ),
-              icon: const Icon(Icons.shopping_cart_outlined, size: 14),
-              label: const Text(
-                'Share Cart',
-                style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold),
+                icon: const Icon(Icons.shopping_cart_outlined, size: 14),
+                label: const Text(
+                  'Share Cart',
+                  style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold),
+                ),
               ),
             ),
           ),
@@ -1586,6 +1595,7 @@ class _GroceryCartScreenState extends ConsumerState<GroceryCartScreen> {
             ),
             specialInstructions: 'Quick Commerce Vegetable Order',
             contactPhone: ref.read(currentUserProvider)?.phone,
+            totalAmount: ref.read(cartSummaryProvider).total,
           );
 
       if (!context.mounted) return;

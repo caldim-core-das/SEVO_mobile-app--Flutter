@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/errors/api_error.dart';
+import '../../../core/utils/app_logger.dart';
 import '../data/auth_repository.dart';
 import '../domain/auth_models.dart';
 
@@ -25,23 +26,32 @@ class AuthNotifier extends Notifier<AuthState> {
   ///      If background sync fails due to network/offline, the authenticated session remains
   ///      intact. If token is expired, subsequent requests will trigger AuthInterceptor refresh.
   Future<void> _checkStoredSession() async {
+    AppLogger.d('[P0-AUTH]', 'APP_START: checking stored session...');
     try {
       final user = await _repo.restoreSession();
       if (user == null) {
+        AppLogger.d('[P0-AUTH]', 'AUTH_STATE_AFTER: unauthenticated (no valid session in storage)');
         state = const AuthUnauthenticated();
         return;
       }
 
-      // Immediately establish authenticated state from valid stored credentials
+      // Immediately establish authenticated state from valid stored credentials.
+      // Phone number is intentionally not logged — user id is enough to trace the flow.
+      AppLogger.d('[P0-AUTH]', 'AUTH_STATE_AFTER: authenticated (user id=${user.id}, isGuest=${user.isGuest})');
       state = AuthAuthenticated(user: user);
 
       // Background profile revalidation (non-destructive)
       final updatedUser = await _repo.fetchProfile();
       if (updatedUser != null) {
+        AppLogger.d('[P0-AUTH]', 'PROFILE_LOAD: updated profile from /api/auth/me/ (id=${updatedUser.id})');
         state = AuthAuthenticated(user: updatedUser);
       }
-    } catch (_) {
-      // Background check failed (network offline/timeout) — preserve stored session
+    } catch (e) {
+      AppLogger.d('[P0-AUTH]', 'Session check error: $e');
+      if (state is AuthLoading) {
+        AppLogger.d('[P0-AUTH]', 'AUTH_STATE_AFTER: unauthenticated (fallback from loading)');
+        state = const AuthUnauthenticated();
+      }
     }
   }
 
@@ -89,7 +99,17 @@ class AuthNotifier extends Notifier<AuthState> {
 
   // ── Profile Complete ──────────────────────────────────────────────────────
   Future<String?> completeProfile({required String name, String? email}) async {
-    final result = await _repo.completeProfile(name: name, email: email);
+    // The backend requires customer_id alongside full_name (confirmed live
+    // 2026-08-27 — see the note in AuthRepository.completeProfile) — pull it
+    // from the current session's own user id rather than asking every call
+    // site to know or pass it.
+    final currentState = state;
+    final customerId = currentState is AuthAuthenticated ? currentState.user.id : null;
+    final result = await _repo.completeProfile(
+      name: name,
+      email: email,
+      customerId: customerId,
+    );
     switch (result) {
       case Success(:final data):
         state = AuthAuthenticated(user: data);
